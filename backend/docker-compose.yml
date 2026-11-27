@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  # Servicio de la base de datos PostgreSQL
+  postgres:
+    image: postgres:15-alpine # Una imagen ligera y estable
+    container_name: myapp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: YourStrongPass@123
+    ports:
+      - "5432:5432" # Mapea el puerto del host al del contenedor (opcional, para herramientas externas)
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Volumen para persistir los datos
+
+  # (Opcional) Servicio de tu API .NET
+  # webapi:
+  #   build: .
+  #   ports:
+  #     - "5000:8080"
+  #   depends_on:
+  #     - postgres
+  #   environment:
+  #     - ConnectionStrings__DefaultConnection=Host=postgres;Database=appdb;Username=postgres;Password=YourStrongPass@123
+
+# Define el volumen nombrado para la persistencia de datos
+volumes:
+  postgres_data:

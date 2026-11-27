@@ -5,6 +5,9 @@
   <Folder Name="/DAL/">
     <Project Path="Asistencia_DataAccessLayer/Asistencia_DataAccessLayer.csproj" Id="793d94ba-6b13-4677-883f-be8b4316a5ff" />
   </Folder>
+  <Folder Name="/Elementos de la solución/">
+    <File Path="docker-compose.yml" />
+  </Folder>
   <Folder Name="/PL/">
     <Project Path="Asistencia.Api/Asistencia_PresentationLayer.csproj" />
   </Folder>
