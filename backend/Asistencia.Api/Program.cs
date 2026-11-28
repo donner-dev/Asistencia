@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-
+using Microsoft.EntityFrameworkCore.Design;
+using Asistencia_DataAccessLayer.Data;
 var builder = WebApplication.CreateBuilder(args);
 
 
-builder.Services.AddDbContext<AsistenciaContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
+builder.Services.AddDbContext<AsistenciaDbContext>(options =>
+    options.UseNpgsql(builder.Configuration.GetConnectionString("Asistencia"))
     );
 
 
