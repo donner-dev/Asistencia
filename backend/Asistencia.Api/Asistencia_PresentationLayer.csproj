@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj" />
+    <ProjectReference Include="..\Asistencia.BusinessLayer\Asistencia_BusinessLayer.csproj" />
   </ItemGroup>
 
 </Project>
