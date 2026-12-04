@@ -7,10 +7,8 @@ using System.Text;
 
 namespace Asistencia_BusinessLayer.Services {
   public interface IMateriaService {
- 
 
-
-    Task<List<MateriaDto>> ObtenerTodas();
-    Task<MateriaDto?> ObtenerPorId(int id);
+    List<MateriaDto> ObtenerTodas();
+    MateriaDto? ObtenerPorId(int id);
   }
 }

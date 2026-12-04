@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using Asistencia_DataAccessLayer.Models;
 
 namespace Asistencia_DataAccessLayer.Repositories {
-  internal class IUsuarioRepository {
+  public interface IUsuarioRepository : IRepository<Usuario> {
+    Usuario? ObtenerPorEmail(string email);
   }
 }

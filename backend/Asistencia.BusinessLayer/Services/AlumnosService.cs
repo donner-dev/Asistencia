@@ -15,29 +15,29 @@ namespace Asistencia_BusinessLayer.Services {
       _alumnos = alumnos;   
     }
 
-    public async Task<AlumnoDto?> ObtenerPorId(int alumnoId) {
-      var alumno = await _alumnos.ObtenerPorId(alumnoId); //devuelve objeto?
+    public AlumnoDto? ObtenerPorId(int alumnoId) {
+      var alumno = _alumnos.ObtenerPorId(alumnoId); //devuelve objeto?
       if (alumno == null) return null;
       var alumnodto = new AlumnoDto(alumno.Id, alumno.Nombre, alumno.Apellido, alumno.Curso);
       return alumnodto;
     }
 
 
-    public async Task<IEnumerable<AlumnoDto>> ObtenerTodos() {
-      var alumnos = await _alumnos.ObtenerTodos();
-      return alumnos.Select(a => new AlumnoDto(a.Id, a.Nombre, a.Apellido, a.Curso));
+    public List<AlumnoDto> ObtenerTodos() {
+      var alumnos = _alumnos.ObtenerTodos();
+      return alumnos.Select(a => new AlumnoDto(a.Id, a.Nombre, a.Apellido, a.Curso)).ToList();
     }
   
 
-    public async Task Eliminar(int alumnoId) {
-      var alumno = await _alumnos.ObtenerPorId(alumnoId);   // busco al alumno
+    public void  Eliminar(int alumnoId) {
+      var alumno =  _alumnos.ObtenerPorId(alumnoId);   // busco al alumno
 
       if (alumno == null)
         throw new InvalidOperationException("El alumno no existe.");
 
       alumno.Activo = false;       // la baja lógica: no se borra, se marca
       _alumnos.Actualizar(alumno); // aviso que cambió
-      await _alumnos.Guardar();    // lo escribo en la base
+       _alumnos.Guardar();    // lo escribo en la base
     }
   }
 }

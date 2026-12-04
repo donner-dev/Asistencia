@@ -1,7 +1,8 @@
-using Microsoft.EntityFrameworkCore;
 using Asistencia_BusinessLayer.Services;
-using Asistencia_DataAccessLayer.Repositories;
 using Asistencia_DataAccessLayer.Data;
+using Asistencia_DataAccessLayer.Repositories;
+using Asistencia_PresentationLayer.Seed;
+using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 
@@ -30,10 +31,20 @@ builder.Services.AddDbContext<AsistenciaDbContext>(options =>
 
 
 
+
+
 // MAPA DE DEPENDENCIAS 
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 //conecto la interfaz con la clase implementada en sí (y todos los referentes usan la interfaz)
 builder.Services.AddScoped<IMateriaService, MateriaService>();
+
+builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+
+builder.Services.AddScoped<IPasswordService, PasswordService>();
+
+
+
+
 
 //presentacion usa Negocio.  Negocio usa Datos. Dto es contrato entre controller y service (traductor de BL y PL) y service hace DTO usando REPO (DAL)
 
@@ -41,10 +52,18 @@ builder.Services.AddScoped<IMateriaService, MateriaService>();
 
 
 var app = builder.Build();
+UsuariosIniciales.Crear(app.Services, app.Configuration);
+//init users superiores, solo si no están hechos ya
+
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment()) {
   app.MapOpenApi();
+
+  app.UseSwaggerUI(options =>
+  {
+    options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
+  });
 }
 
 app.UseHttpsRedirection();

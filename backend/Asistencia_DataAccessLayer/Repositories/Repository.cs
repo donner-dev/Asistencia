@@ -18,23 +18,29 @@ namespace Asistencia_DataAccessLayer.Repositories {
       _dbSet = context.Set<T>(); //en ADbC definimos entidades con tablas. aca dice "la tabla q corresponda a T"
     }
 
-    public async Task<T?> ObtenerPorId(int id) => await _dbSet.FindAsync(id);
-    //cada metodo va atener q ser implementado,
-    //con asincrono porque va a tardar y no puede parar todo el programa
-    //Task<T?> el resultado puede ser de tipo T ( a definir segun quien lo shame) o nulo
-    //  =>   =  miembro con cuerpo de expresion  (reemplaza el bloque de return) (Shortcut)
-    public async Task<List<T>> ObtenerTodos() => await _dbSet.ToListAsync();
 
-    public void Agregar(T entidad) =>  _dbSet.AddAsync(entidad);
+    //implementacion de los genericos, usando ganchito para dbSet pidiendole cosa
+    public T? ObtenerPorId(int id) {
+      T? entidad = _dbSet.Find(id);
+      return entidad;
+    }
 
-    public void Actualizar(T entidad) => _dbSet.Update(entidad);
+    public List<T> ObtenerTodos() {
+      List<T> lista = _dbSet.ToList();
+      return lista;
+    }
 
-//no hay ELIMINAR. es baja logica manejada por los Services
-      
-     
+    public void Agregar(T entidad) {
+      _dbSet.Add(entidad);
+    }
 
-    public async Task Guardar() => await _context.SaveChangesAsync();
+    public void Actualizar(T entidad) {
+      _dbSet.Update(entidad);
+    }
 
+    public void Guardar() {
+      _context.SaveChanges();
+    }
 
   }
 }
