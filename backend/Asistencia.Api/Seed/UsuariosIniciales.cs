@@ -34,12 +34,16 @@ public static class UsuariosIniciales {
       admin.Email = adminEmail;
       admin.PasswordHash = passwordService.Hashear(adminPassword);
       admin.Rol = RolUsuario.Admin;
+      admin.Nombre = "Admin";
+      admin.Apellido = "Sistema";
       admin.Activo = true;
 
       Usuario preceptor = new Usuario();
       preceptor.Email = preceptorEmail;
       preceptor.PasswordHash = passwordService.Hashear(preceptorPassword);
       preceptor.Rol = RolUsuario.Preceptor;
+      preceptor.Nombre = "Preceptor";
+      preceptor.Apellido = "Sistema";
       preceptor.Activo = true;
 
       usuarioRepository.Agregar(admin);

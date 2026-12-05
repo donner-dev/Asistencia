@@ -1,8 +1,14 @@
+using System.Text;
+using Asistencia_BusinessLayer;
 using Asistencia_BusinessLayer.Services;
 using Asistencia_DataAccessLayer.Data;
 using Asistencia_DataAccessLayer.Repositories;
 using Asistencia_PresentationLayer.Seed;
+using Asistencia_PresentationLayer.Swagger;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+
 var builder = WebApplication.CreateBuilder(args);
 
 
@@ -20,13 +26,61 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 //inyec de dependencias
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+
+builder.Services.AddOpenApi(options => {
+  options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+});  //para el coso de Auth
+
 
 // coso base de datos
 builder.Services.AddDbContext<AsistenciaDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Asistencia"))
     );
+
+
+//config token (viene de secrets) y si tan secreto es pq esta aca?
+string? jwtKey = builder.Configuration["Jwt:Key"];
+string? jwtIssuer = builder.Configuration["Jwt:Issuer"];
+string? jwtAudience = builder.Configuration["Jwt:Audience"];
+string? jwtHoras = builder.Configuration["Jwt:HorasValidez"];
+
+if (jwtKey == null || jwtIssuer == null || jwtAudience == null || jwtHoras == null) {
+  throw new InvalidOperationException("Faltan los datos de la sección Jwt en los secretos.");
+}
+
+JwtSettings jwtSettings = new JwtSettings();
+jwtSettings.Key = jwtKey;
+jwtSettings.Issuer = jwtIssuer;
+jwtSettings.Audience = jwtAudience;
+jwtSettings.HorasValidez = int.Parse(jwtHoras);
+
+builder.Services.AddSingleton(jwtSettings);
+
+// Autenticación con JWT (toooooodo el choclo)
+byte[] claveBytes = Encoding.UTF8.GetBytes(jwtSettings.Key);
+SymmetricSecurityKey claveFirma = new SymmetricSecurityKey(claveBytes);
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options => {
+      options.MapInboundClaims = false;
+      options.TokenValidationParameters = new TokenValidationParameters {
+        ValidateIssuer = true,
+        ValidIssuer = jwtSettings.Issuer,
+        ValidateAudience = true,
+        ValidAudience = jwtSettings.Audience,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = claveFirma,
+        ClockSkew = TimeSpan.Zero,
+        NameClaimType = "sub",
+        RoleClaimType = "role"
+      };
+    });
+
+builder.Services.AddAuthorization();
+
+
+
 
 
 
@@ -41,10 +95,11 @@ builder.Services.AddScoped<IMateriaService, MateriaService>();
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 
 builder.Services.AddScoped<IPasswordService, PasswordService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ITokenService, TokenService>();
 
-
-
-
+builder.Services.AddScoped<IAlumnoRepository, AlumnoRepository>();
+builder.Services.AddScoped<IAlumnoService, AlumnoService>();
 
 //presentacion usa Negocio.  Negocio usa Datos. Dto es contrato entre controller y service (traductor de BL y PL) y service hace DTO usando REPO (DAL)
 
@@ -68,6 +123,7 @@ if (app.Environment.IsDevelopment()) {
 
 app.UseHttpsRedirection();
 
+app.UseAuthorization();
 app.UseAuthorization();
 
 app.MapControllers();

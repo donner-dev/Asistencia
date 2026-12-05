@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 using Asistencia_BusinessLayer.DTOs;
 using Asistencia_BusinessLayer.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 //SOLO GETS. MATERIA NO TIENE CRUD COMO TAL. READ ONLY COMO CURSO.
@@ -11,7 +12,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 
 namespace Asistencia_PresentationLayer.Controllers {
-
+  [Authorize] //solo un rol autorizado puede acceder a este controller
   [ApiController] //ola soy un api controller
   [Route("api/[controller]")] //ola te cuento que esta es mi ruta con atributo variable osea soy /api/materias
   public class MateriasController : ControllerBase {
