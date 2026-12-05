@@ -9,6 +9,8 @@ namespace Asistencia_DataAccessLayer.Models {
     //vamo a respetar convenciones asi entendemos bien. y ef core tambien entiende bien.
     public string Email { get; set; } = "";
 
+    public string Nombre { get; set; } = "";
+    public string Apellido { get; set; } = "";
     public bool Activo { get; set; }
 
     public string PasswordHash { get; set; } 
