@@ -1,12 +1,16 @@
+using Asistencia_BusinessLayer.Common;
 using Asistencia_BusinessLayer.DTOs;
 
-namespace Asistencia_BusinessLayer.Interfaces
+namespace Asistencia_BusinessLayer.Services
 {
     public interface IAsistenciaService
     {
-        /// <summary>
-        /// Registra la asistencia aplicando todas las reglas de negocio.
-        /// </summary>
-        Task<AsistenciaResponseDto> RegistrarAsistenciaAsync(RegistrarAsistenciaDto dto, int usuarioIdQueRegistra);
+        ResultadoServicio<AsistenciaResponseDto> RegistrarEntradaDiaria(
+            RegistrarAsistenciaDto dto, 
+            int usuarioIdQueRegistra);
+
+        ResultadoServicio<AsistenciaResponseDto> RegistrarAsistenciaClase(
+            RegistrarAsistenciaDto dto, 
+            int usuarioIdQueRegistra);
     }
 }
