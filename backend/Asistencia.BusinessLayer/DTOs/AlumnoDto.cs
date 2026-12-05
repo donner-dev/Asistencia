@@ -4,24 +4,17 @@ using System.Collections.Generic;
 using System.Text;
 
 namespace Asistencia_BusinessLayer.DTOs {
-  public class AlumnoDto {
-  
-      public int Id { get; set; }
-      public string Nombre { get; set; }
-      public string Apellido { get; set; }
+ 
 
-    public AnioCurso Curso { get; set; }
+  public record AlumnoDto(
+    int AlumnoId, 
+    int Dni, 
+    string Nombre, 
+    string Apellido, 
+    DateOnly FechaNacimiento, 
+    int Curso);
 
-    //esto hace falta aca? Si solo son relevantes los alumnos activos para el informe, habria que ver.
-    //public bool Activo { get; set; } = true;
+  //no nos importa aca si es activo o no?
 
-
-    public AlumnoDto(int id, string nombre, string apellido, AnioCurso curso) {
-        Id = id;
-        Nombre = nombre;
-      Apellido = apellido;
-      Curso = curso;
-      }
-   
-  }
 }
+
