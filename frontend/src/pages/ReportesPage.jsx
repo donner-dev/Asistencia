@@ -10,17 +10,26 @@ const ESTADOS_QUE_CUENTAN_PRESENTE = ['Presente', 'Tardanza', 'TardanzaJustifica
 export function ReportesPage() {
   const { alumnos, asistenciasDiarias } = useAppData();
   const [tab, setTab] = useState('riesgo'); // 'riesgo' | 'mensual' | 'dia' | 'historial'
+  const [anioLectivo, setAnioLectivo] = useState(String(new Date().getFullYear()));
   const [fechaDia, setFechaDia] = useState(getTodayStr());
   const [cursoDia, setCursoDia] = useState('1');
   const [busquedaAlumno, setBusquedaAlumno] = useState('');
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState(null);
+
+  const asistenciasDelAnio = useMemo(
+    () =>
+      asistenciasDiarias.filter(
+        (r) => String(r.anioLectivo || r.fecha.slice(0, 4)) === anioLectivo
+      ),
+    [asistenciasDiarias, anioLectivo]
+  );
 
   // Cálculo estadístico por alumno
   const estadisticasAlumnos = useMemo(() => {
     return alumnos
       .filter((a) => a.activo)
       .map((al) => {
-        const regs = asistenciasDiarias.filter((r) => r.alumnoId === al.alumnoId);
+        const regs = asistenciasDelAnio.filter((r) => r.alumnoId === al.alumnoId);
         const total = regs.length;
         const ausencias = regs.filter((r) => r.estado === 'Ausente').length;
         const presentes = regs.filter((r) => ESTADOS_QUE_CUENTAN_PRESENTE.includes(r.estado)).length;
@@ -36,7 +45,7 @@ export function ReportesPage() {
           enRiesgo: pctInasistencia > 15,
         };
       });
-  }, [alumnos, asistenciasDiarias]);
+  }, [alumnos, asistenciasDelAnio]);
 
   const alumnosEnRiesgo = useMemo(
     () =>
@@ -82,7 +91,9 @@ export function ReportesPage() {
           ...al,
           estado: reg ? reg.estado : 'Pendiente',
           hora: reg?.hora || '—',
+          horaRetiro: reg?.horaRetiro || '—',
           observacion: reg?.observacion || '—',
+          cargadoPor: reg?.cargadoPor || '—',
         };
       });
   }, [alumnos, asistenciasDiarias, cursoDia, fechaDia]);
@@ -102,10 +113,10 @@ export function ReportesPage() {
 
   const historialDelSeleccionado = useMemo(() => {
     if (!alumnoSeleccionado) return [];
-    return asistenciasDiarias
+    return asistenciasDelAnio
       .filter((r) => r.alumnoId === alumnoSeleccionado.alumnoId)
       .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-  }, [alumnoSeleccionado, asistenciasDiarias]);
+  }, [alumnoSeleccionado, asistenciasDelAnio]);
 
   return (
     <div>
@@ -115,6 +126,22 @@ export function ReportesPage() {
           <p className="page-subtitle">
             Detectá alumnos en riesgo de deserción (&gt;15% de inasistencias) y consultá el historial completo.
           </p>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label htmlFor="anio-lectivo" style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+            Año lectivo:
+          </label>
+          <select
+            id="anio-lectivo"
+            className="select"
+            style={{ width: 'auto' }}
+            value={anioLectivo}
+            onChange={(e) => setAnioLectivo(e.target.value)}
+          >
+            <option value="2026">2026</option>
+            <option value="2025">2025</option>
+          </select>
         </div>
       </div>
 
@@ -139,7 +166,7 @@ export function ReportesPage() {
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Registros analizados</div>
-          <div className="kpi-value">{asistenciasDiarias.length}</div>
+          <div className="kpi-value">{asistenciasDelAnio.length}</div>
         </div>
       </div>
 
@@ -305,8 +332,10 @@ export function ReportesPage() {
                   <th>Alumno</th>
                   <th>DNI</th>
                   <th>Estado</th>
-                  <th>Hora</th>
+                  <th>Hora suceso</th>
+                  <th>Hora retiro</th>
                   <th>Observación</th>
+                  <th>Cargado por</th>
                 </tr>
               </thead>
               <tbody>
@@ -322,7 +351,9 @@ export function ReportesPage() {
                       <StatusBadge estado={row.estado} />
                     </td>
                     <td>{row.hora}</td>
+                    <td>{row.horaRetiro}</td>
                     <td style={{ color: 'var(--text-muted)' }}>{row.observacion}</td>
+                    <td style={{ fontSize: '0.82rem', color: 'var(--text-light)' }}>{row.cargadoPor}</td>
                   </tr>
                 ))}
               </tbody>
@@ -403,15 +434,31 @@ export function ReportesPage() {
                       <tr>
                         <th>Fecha</th>
                         <th>Estado</th>
+                        <th>Cargado por / Auditoría</th>
                         <th>Observación</th>
                       </tr>
                     </thead>
                     <tbody>
                       {historialDelSeleccionado.map((h) => (
                         <tr key={h.id}>
-                          <td>{h.fecha}</td>
+                          <td>
+                            {h.fecha}
+                            {h.hora && (
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>
+                                Suceso: {h.hora}
+                              </div>
+                            )}
+                          </td>
                           <td>
                             <StatusBadge estado={h.estado} />
+                          </td>
+                          <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            <div>{h.cargadoPor || '—'}</div>
+                            {h.creadoEn && (
+                              <div style={{ color: 'var(--text-light)' }}>
+                                Carga real: {h.creadoEn}
+                              </div>
+                            )}
                           </td>
                           <td style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                             {h.observacion || '—'}

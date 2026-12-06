@@ -36,7 +36,7 @@ export function AppDataProvider({ children }) {
     }
   });
 
-  const [materias] = useState(INITIAL_MATERIAS);
+  const [materias, setMaterias] = useState(INITIAL_MATERIAS);
 
   const [asignaciones, setAsignaciones] = useState(() => {
     try {
@@ -122,7 +122,7 @@ export function AppDataProvider({ children }) {
     };
   }, []);
 
-  // Si está conectado con backend real, traer alumnos reales
+  // Si está conectado con backend real, traer alumnos y materias reales
   useEffect(() => {
     if (!user || user.isDemo || !isOnline) return;
     api
@@ -141,6 +141,15 @@ export function AppDataProvider({ children }) {
       .catch(() => {
         // Si el backend no responde, mantenemos caché local
       });
+
+    api
+      .getMaterias(user.token)
+      .then((lista) => {
+        if (Array.isArray(lista) && lista.length > 0) {
+          setMaterias(lista);
+        }
+      })
+      .catch(() => {});
   }, [user, isOnline]);
 
   // Sincronización automática cuando vuelve la conexión
@@ -221,16 +230,26 @@ export function AppDataProvider({ children }) {
 
     const ahora = new Date();
     const hora = ahora.toTimeString().slice(0, 5);
+    const creadoEn = ahora.toLocaleString('es-AR', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
     const cargadoPor = user ? `${user.nombre} ${user.apellido} (${user.rol})` : 'Preceptor';
 
     const nuevo = {
       id: `${alumnoId}-${fecha}`,
       alumnoId,
       fecha,
+      anioLectivo: Number(fecha.slice(0, 4)),
       estado: estadoFinal,
       hora,
+      horaIngreso: estadoFinal === 'Tardanza' || estadoFinal === 'TardanzaJustificada' ? hora : null,
+      horaRetiro: estadoFinal === 'Retirado' ? hora : null,
+      motivoRetiro: estadoFinal === 'Retirado' ? observacion.trim() : null,
       observacion: observacion.trim(),
       cargadoPor,
+      creadoEn,
+      esRetroactiva,
     };
 
     setAsistenciasDiarias((prev) => {
@@ -484,6 +503,30 @@ export function AppDataProvider({ children }) {
     return { ok: true };
   };
 
+  // Escenario B (PDF p.25): Marcar clase sin docente o asignar suplente temporal
+  const marcarClaseSinDocente = async (asignacionMateriaId, fecha, observacion = 'Docente ausente') => {
+    const asig = asignaciones.find((a) => a.id === asignacionMateriaId);
+    if (!asig) return;
+    const delCurso = alumnos.filter((a) => a.activo && a.curso === asig.cursoId);
+    for (const al of delCurso) {
+      await registrarAsistenciaAula({
+        alumnoId: al.alumnoId,
+        asignacionMateriaId,
+        fecha,
+        estado: 'ClaseSinDocente',
+        observacion,
+      });
+    }
+    showToast(`Clase marcada como "Sin Docente" (${delCurso.length} alumnos).`);
+  };
+
+  const asignarSuplenteTemporal = (asignacionId, suplenteNombre) => {
+    setAsignaciones((prev) =>
+      prev.map((a) => (a.id === asignacionId ? { ...a, suplenteTemporal: suplenteNombre } : a))
+    );
+    showToast(`✅ Suplente "${suplenteNombre}" asignado para cubrir la clase.`);
+  };
+
   return (
     <AppDataContext.Provider
       value={{
@@ -508,6 +551,8 @@ export function AppDataProvider({ children }) {
         agregarDocente,
         darDeBajaDocente,
         agregarAsignacion,
+        marcarClaseSinDocente,
+        asignarSuplenteTemporal,
         toast,
         showToast,
       }}

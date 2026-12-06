@@ -17,20 +17,26 @@ import { CURSOS, getTodayStr } from '../data/mockData';
 export function PreceptorPage() {
   const {
     alumnos,
+    docentes,
+    materias,
+    asignaciones,
     asistenciasDiarias,
     inconsistencias,
     registrarEntrada,
     marcarCursoPresente,
     resolverInconsistencia,
+    marcarClaseSinDocente,
+    asignarSuplenteTemporal,
     showToast,
   } = useAppData();
 
   const hoy = getTodayStr();
-  const [tab, setTab] = useState('cursos'); // 'cursos' | 'inconsistencias'
+  const [tab, setTab] = useState('cursos'); // 'cursos' | 'inconsistencias' | 'clases'
   const [cursoActivo, setCursoActivo] = useState(null);
   const [fecha, setFecha] = useState(hoy);
   const [obsRetroactiva, setObsRetroactiva] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [suplenteInput, setSuplenteInput] = useState({});
 
   // Modal para Retiro con motivo obligatorio
   const [retiroModal, setRetiroModal] = useState(null);
@@ -196,9 +202,98 @@ export function PreceptorPage() {
           Panel de Inconsistencias{' '}
           {inconsistencias.length > 0 ? `(${inconsistencias.length})` : ''}
         </button>
+        <button
+          type="button"
+          className={`tab-btn ${tab === 'clases' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('clases');
+            setCursoActivo(null);
+          }}
+        >
+          Clases de hoy (Suplentes / Sin docente)
+        </button>
       </div>
 
-      {tab === 'inconsistencias' ? (
+      {tab === 'clases' ? (
+        <div className="card">
+          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
+            Cobertura de clases ({fecha})
+          </h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: 0 }}>
+            Si un docente no asistió hoy, podés asignar un suplente temporal o marcar la hora como Clase sin Docente.
+          </p>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Curso</th>
+                  <th>Materia</th>
+                  <th>Docente titular</th>
+                  <th>Horario</th>
+                  <th>Suplente / Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {asignaciones.map((asig) => {
+                  const doc = docentes.find((d) => d.id === asig.docenteId);
+                  const mat = materias.find((m) => m.id === asig.materiaId);
+                  return (
+                    <tr key={asig.id}>
+                      <td><strong>{asig.cursoId}° Año</strong></td>
+                      <td>{mat?.nombre || 'Materia'}</td>
+                      <td>
+                        {doc ? `${doc.apellido}, ${doc.nombre}` : '—'}
+                        {asig.suplenteTemporal && (
+                          <div style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 700 }}>
+                            Suplente hoy: {asig.suplenteTemporal}
+                          </div>
+                        )}
+                      </td>
+                      <td>{asig.horario}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input
+                            type="text"
+                            className="input"
+                            style={{ width: 170, padding: '6px 10px', fontSize: '0.84rem' }}
+                            placeholder="Nombre suplente..."
+                            value={suplenteInput[asig.id] || ''}
+                            onChange={(e) =>
+                              setSuplenteInput((prev) => ({ ...prev, [asig.id]: e.target.value }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => {
+                              const nombre = (suplenteInput[asig.id] || '').trim();
+                              if (!nombre) {
+                                showToast('Escribí el nombre del suplente.', 'warn');
+                                return;
+                              }
+                              asignarSuplenteTemporal(asig.id, nombre);
+                              setSuplenteInput((prev) => ({ ...prev, [asig.id]: '' }));
+                            }}
+                          >
+                            Asignar suplente
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => marcarClaseSinDocente(asig.id, fecha)}
+                          >
+                            Clase sin docente
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : tab === 'inconsistencias' ? (
         <div className="card">
           <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
             Alertas: Alumnos que entraron al colegio pero faltaron al aula
@@ -412,6 +507,13 @@ export function PreceptorPage() {
                             }
                           >
                             Tardanza
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleMarcarEstado(al, 'AusenteJustificado')}
+                          >
+                            Justificar
                           </button>
                           <button
                             type="button"
