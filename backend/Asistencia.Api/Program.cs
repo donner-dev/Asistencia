@@ -106,6 +106,8 @@ builder.Services.AddScoped<IAlumnoService, AlumnoService>();
 
 
 
+builder.Services.AddScoped<IAsistenciaRepository, AsistenciaRepository>();
+builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
 var app = builder.Build();
 UsuariosIniciales.Crear(app.Services, app.Configuration);
 //init users superiores, solo si no están hechos ya
