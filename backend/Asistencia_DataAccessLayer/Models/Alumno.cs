@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Asistencia_DataAccessLayer.Models {
   public class Alumno {
-    public int AlumnoId { get; set; }
+    public int Id { get; set; }
     public int Dni { get; set; }
     public string Nombre { get; set; } = "";
 

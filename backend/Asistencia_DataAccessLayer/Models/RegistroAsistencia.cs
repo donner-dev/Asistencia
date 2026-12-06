@@ -1,24 +1,22 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using Asistencia_DataAccessLayer.Models.enums;
+using System.ComponentModel.DataAnnotations; // Necesario para [Key]
+
 
 namespace Asistencia_DataAccessLayer.Models {
   public class RegistroAsistencia {
-    public int IdAsistencia { get; set; }
+    [Key]
+    public int Id { get; set; }
     public int AlumnoId { get; set; }
-
 
     public Alumno Alumno { get; set; } = null!;
     public DateOnly Fecha { get; set; }
-
     public EstadoAsistencia Estado { get; set; }
-
     public string? Observacion { get; set; }
-
     public int CargadoPorUsuarioId { get; set; }
-
     public DateTime CreadoEn { get;set; }
-
 
   }
 }

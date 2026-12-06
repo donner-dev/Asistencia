@@ -1,19 +1,21 @@
-﻿using System;
+﻿using Asistencia_DataAccessLayer.Models.enums;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
 namespace Asistencia_DataAccessLayer.Models {
   public class Usuario {
     public int Id { get; set; }
-    public string email { get; set; } = "";
-    public HashCode passwordHash { get; set; } = new HashCode();
+    //vamo a respetar convenciones asi entendemos bien. y ef core tambien entiende bien.
+    public string Email { get; set; } = "";
 
-    public enum enumRol {
-      Admin,
-      Preceptor,
+    public string Nombre { get; set; } = "";
+    public string Apellido { get; set; } = "";
+    public bool Activo { get; set; }
 
-      Docente
-    }
+    public string PasswordHash { get; set; } 
+
+    public RolUsuario Rol { get; set; }
 
   }
 }

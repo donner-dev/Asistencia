@@ -3,7 +3,7 @@ using Asistencia_DataAccessLayer.Models.enums;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Asistencia.Api.DAL.Data {
+namespace Asistencia_DataAccessLayer.Data {
   public class AsistenciaDbContext : DbContext {
     //heredo la case de EntityFramework (inclut el Set<T> para poder crear las tablas de la base de datos)
     //y el savechanges pa guardar los cambios
@@ -26,6 +26,40 @@ namespace Asistencia.Api.DAL.Data {
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
       // fijarme dsp en documentacion que va acá
+
+      //indices unicos para q no haya duplicados en la base de datos.
+
+     
+       modelBuilder.Entity<AsistenciaDiaria>().HasIndex(a => new {a.AlumnoId, a.Fecha}).IsUnique();
+      //eehh está rarito este, revisalo
+      modelBuilder.Entity<AsistenciaClase>().HasIndex(a => new { a.AlumnoId, a.Fecha, a.AsignacionMateriaId }).IsUnique();
+
+      modelBuilder.Entity<AsignacionMateria>().HasIndex(a => new { a.Curso, a.MateriaId, a.DocenteId }).IsUnique();
+      modelBuilder.Entity<Alumno>().HasIndex(a => a.Dni).IsUnique(); //pq no puede haber un alumno con mismo dni
+      modelBuilder.Entity<Usuario>().HasIndex(u => u.Email).IsUnique(); //pq el email es unico
+      modelBuilder.Entity<Docente>().HasIndex(d => d.UsuarioId).IsUnique(); //pq no puede haber dos docentes con el mismo usuario
+      modelBuilder.Entity<Materia>().HasIndex(m => m.Nombre).IsUnique(); //no pueden haber materias repetidas
+      //no cascade delete.
+      // agarra todas las entidades. Para cada entidad 'e'  agarra sus claves foraneas y las aplana en una sola lista
+      // entonces foreach recorre la lista de todas las claves foraneas
+      //y  a cada una le cambia el DeleteBehavior a Restrict (no borrar en cascada)
+      //listo q capo q soy
+      foreach (var fk in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
+        fk.DeleteBehavior = DeleteBehavior.Restrict;
+
+
+
+
+
+
+
+
+
+      // Datos iniciales: materias de prueba (la lista real la pasa M)
+      modelBuilder.Entity<Materia>().HasData(
+          new Materia { Id = 1, Nombre = "Matemática" },
+          new Materia { Id = 2, Nombre = "Lengua" },
+          new Materia { Id = 3, Nombre = "Historia" });
     }
   }
 }
