@@ -1,0 +1,10 @@
+{
+  "name": "Asistencia Escolar - Colegio La Palmira",
+  "short_name": "Asistencia La Palmira",
+  "description": "Registro y seguimiento de asistencia escolar con soporte sin conexión.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7f6",
+  "theme_color": "#0f766e",
+  "lang": "es"
+}
