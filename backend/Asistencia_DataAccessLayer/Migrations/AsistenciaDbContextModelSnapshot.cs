@@ -186,11 +186,10 @@ namespace Asistencia_DataAccessLayer.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Apellido")
-                        .IsRequired()
-                        .HasColumnType("text");
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
 
-                    b.Property<string>("Email")
+                    b.Property<string>("Apellido")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -337,6 +336,17 @@ namespace Asistencia_DataAccessLayer.Migrations
                         .IsRequired();
 
                     b.Navigation("Alumno");
+                });
+
+            modelBuilder.Entity("Asistencia_DataAccessLayer.Models.Docente", b =>
+                {
+                    b.HasOne("Asistencia_DataAccessLayer.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 #pragma warning restore 612, 618
         }
