@@ -90,16 +90,29 @@ builder.Services.AddAuthorization();
 // MAPA DE DEPENDENCIAS 
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 //conecto la interfaz con la clase implementada en sí (y todos los referentes usan la interfaz)
-builder.Services.AddScoped<IMateriaService, MateriaService>();
+
 
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
+builder.Services.AddScoped<IDocenteRepository, DocenteRepository>();
+builder.Services.AddScoped<IDocenteService, DocenteService>();
+
 builder.Services.AddScoped<IAlumnoRepository, AlumnoRepository>();
 builder.Services.AddScoped<IAlumnoService, AlumnoService>();
+
+builder.Services.AddScoped<IMateriaService, MateriaService>();
+
+builder.Services.AddScoped<IAsignacionMateriaRepository, AsignacionMateriaRepository>();
+builder.Services.AddScoped<IAsignacionMateriaService, AsignacionMateriaService>();
+
+
+
+
 
 //presentacion usa Negocio.  Negocio usa Datos. Dto es contrato entre controller y service (traductor de BL y PL) y service hace DTO usando REPO (DAL)
 

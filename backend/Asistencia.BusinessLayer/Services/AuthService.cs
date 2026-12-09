@@ -20,7 +20,7 @@ namespace Asistencia_BusinessLayer.Services {
 
     //metodo declarado en interfaz 
     public LoginResponseDTO? Login(LoginDTO request) {
-      string email = request.Email.Trim();
+      string email = request.Email.Trim().ToLowerInvariant();
 
       Usuario? usuario = _usuarioRepository.ObtenerPorEmail(email);
 
