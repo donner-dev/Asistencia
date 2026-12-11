@@ -60,7 +60,7 @@ public class AsistenciaController : ApiControllerBase
 
     private int ObtenerUsuarioId()
     {
-        var claim = User.FindFirst(ClaimTypes.NameIdentifier);
+        var claim = User.FindFirst(ClaimTypes.NameIdentifier) ?? User.FindFirst("sub");
         if (claim == null || !int.TryParse(claim.Value, out int userId))
         {
             throw new UnauthorizedAccessException("No se pudo identificar al usuario logueado.");
