@@ -119,8 +119,20 @@ namespace Asistencia_DataAccessLayer.Migrations
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date");
 
+                    b.Property<TimeOnly?>("HoraIngreso")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly?>("HoraRetiro")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<string>("MotivoRetiro")
+                        .HasColumnType("text");
+
                     b.Property<string>("Observacion")
                         .HasColumnType("text");
+
+                    b.Property<bool>("Tardanza")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 

@@ -10,5 +10,14 @@ namespace Asistencia_BusinessLayer.DTOs
         public int AnioLectivo { get; set; } = DateTime.Today.Year;
         public EstadoAsistencia Estado { get; set; }
         public string? Observacion { get; set; }
+
+        // Nuevos campos para Tardanza
+        public bool EsTardanza { get; set; }
+        public TimeOnly? HoraIngreso { get; set; }
+
+        // Nuevos campos para Retiro
+        public bool EsRetiro { get; set; }
+        public TimeOnly? HoraRetiro { get; set; }
+        public string? MotivoRetiro { get; set; }
     }
 }

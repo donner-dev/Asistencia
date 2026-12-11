@@ -19,9 +19,9 @@ namespace Asistencia_BusinessLayer.Services
             _alumnoRepository = alumnoRepository;
         }
 
-        // ============================================================
+        // ================================================================
         // CAPA 1: Entrada diaria (Preceptor/ADMIN)
-        // ============================================================
+        // ================================================================
         public ResultadoServicio<AsistenciaResponseDto> RegistrarEntradaDiaria(
             RegistrarAsistenciaDto dto,
             int usuarioIdQueRegistra)
@@ -57,15 +57,15 @@ namespace Asistencia_BusinessLayer.Services
             // Si el alumno es de combi y llega tarde, se justifica solo
             // -----------------------------------------------
             var estadoFinal = dto.Estado;
-            bool esTardanza = false;
-            TimeOnly? horaIngreso = null;
+            bool esTardanza = dto.EsTardanza;
+            TimeOnly? horaIngreso = dto.HoraIngreso;
 
-            if (alumno.ModalidadTraslado == ModalidadTraslado.Combi 
-                && dto.Estado == EstadoAsistencia.Tardanza)
+            if (alumno.ModalidadTraslado == ModalidadTraslado.Combi
+                && dto.EsTardanza)
             {
-                estadoFinal = EstadoAsistencia.TardanzaJustificada;
+                estadoFinal = EstadoAsistencia.Presente;  // ✅ Siempre Presente
                 esTardanza = true;
-                horaIngreso = TimeOnly.FromDateTime(DateTime.Now);
+                horaIngreso = dto.HoraIngreso ?? TimeOnly.FromDateTime(DateTime.UtcNow);
             }
 
             // -----------------------------------------------
@@ -84,8 +84,8 @@ namespace Asistencia_BusinessLayer.Services
             // -----------------------------------------------
             // RN-03: Retiro exige motivo
             // -----------------------------------------------
-            if (estadoFinal == EstadoAsistencia.Retirado 
-                && string.IsNullOrWhiteSpace(dto.Observacion))
+            if (dto.EsRetiro  // ✅ Usar campo booleano
+                && string.IsNullOrWhiteSpace(dto.MotivoRetiro))
             {
                 return ResultadoServicio<AsistenciaResponseDto>.Fallido(
                     TipoResultado.Invalido,
@@ -102,13 +102,11 @@ namespace Asistencia_BusinessLayer.Services
                 Estado = estadoFinal,
                 Observacion = dto.Observacion,
                 CargadoPorUsuarioId = usuarioIdQueRegistra,
-                CreadoEn = DateTime.Now,
-                Tardanza = esTardanza,
+                CreadoEn = DateTime.UtcNow,
+                Tardanza = esTardanza,                    // ✅ Campo separado
                 HoraIngreso = horaIngreso,
-                HoraRetiro = estadoFinal == EstadoAsistencia.Retirado 
-                    ? TimeOnly.FromDateTime(DateTime.Now) : null,
-                MotivoRetiro = estadoFinal == EstadoAsistencia.Retirado 
-                    ? dto.Observacion : null
+                HoraRetiro = dto.EsRetiro ? dto.HoraRetiro : null,  // ✅ Campo separado
+                MotivoRetiro = dto.EsRetiro ? dto.MotivoRetiro : null  // ✅ Campo separado
             };
 
             _asistenciaRepository.RegistrarEntrada(nuevoRegistro);
@@ -129,9 +127,9 @@ namespace Asistencia_BusinessLayer.Services
                 });
         }
 
-        // ============================================================
+        // ================================================================
         // CAPA 2: Asistencia en el aula (Docente)
-        // ============================================================
+        // ================================================================
         public ResultadoServicio<AsistenciaResponseDto> RegistrarAsistenciaClase(
             RegistrarAsistenciaDto dto,
             int usuarioIdQueRegistra)
@@ -153,8 +151,8 @@ namespace Asistencia_BusinessLayer.Services
             // -----------------------------------------------
             AsistenciaClase? existente = _asistenciaRepository
                 .ObtenerClasePorAlumnoMateriaYFecha(
-                    dto.AlumnoId, 
-                    dto.AsignacionMateriaId, 
+                    dto.AlumnoId,
+                    dto.AsignacionMateriaId,
                     dto.Fecha);
 
             if (existente != null)
@@ -170,11 +168,15 @@ namespace Asistencia_BusinessLayer.Services
             // RN-02: Lógica de la Combi (automática)
             // -----------------------------------------------
             var estadoFinal = dto.Estado;
+            bool esTardanza = dto.EsTardanza;
+            TimeOnly? horaIngreso = dto.HoraIngreso;
 
-            if (dto.Estado == EstadoAsistencia.Tardanza
+            if (dto.EsTardanza  // ✅ Usar campo booleano
                 && alumno.ModalidadTraslado == ModalidadTraslado.Combi)
             {
-                estadoFinal = EstadoAsistencia.TardanzaJustificada;
+                estadoFinal = EstadoAsistencia.Presente;  // ✅ Siempre Presente
+                esTardanza = true;
+                horaIngreso = dto.HoraIngreso ?? TimeOnly.FromDateTime(DateTime.UtcNow);
             }
 
             // -----------------------------------------------
@@ -192,8 +194,8 @@ namespace Asistencia_BusinessLayer.Services
             // -----------------------------------------------
             // RN-03: Retiro exige motivo
             // -----------------------------------------------
-            if (estadoFinal == EstadoAsistencia.Retirado
-                && string.IsNullOrWhiteSpace(dto.Observacion))
+            if (dto.EsRetiro  // ✅ Usar campo booleano
+                && string.IsNullOrWhiteSpace(dto.MotivoRetiro))
             {
                 return ResultadoServicio<AsistenciaResponseDto>.Fallido(
                     TipoResultado.Invalido,
@@ -211,7 +213,11 @@ namespace Asistencia_BusinessLayer.Services
                 Estado = estadoFinal,
                 Observacion = dto.Observacion,
                 CargadoPorUsuarioId = usuarioIdQueRegistra,
-                CreadoEn = DateTime.Now
+                CreadoEn = DateTime.UtcNow,
+                Tardanza = esTardanza,                    // ✅ Campo separado
+                HoraIngreso = horaIngreso,
+                HoraRetiro = dto.EsRetiro ? dto.HoraRetiro : null,  // ✅ Campo separado
+                MotivoRetiro = dto.EsRetiro ? dto.MotivoRetiro : null  // ✅ Campo separado
             };
 
             _asistenciaRepository.RegistrarClase(nuevoRegistro);
