@@ -14,8 +14,9 @@ namespace Asistencia_DataAccessLayer.Repositories
         List<AsistenciaDiaria> ObtenerEntradasPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha);
 
         List<AsistenciaClase> ObtenerClasesPorAsignacionYFecha(int asignacionMateriaId, DateOnly fecha);
-        
-        // Para el dashboard del prece
+        List<AsistenciaClase> ObtenerClasesPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha);
+
+        // Para el dashboard del preceptor
         List<Alumno> ObtenerAlumnosActivosPorCurso(AnioCurso curso);
         
         // Registrar nuevos

@@ -35,4 +35,6 @@ public interface IAsistenciaService
     ResultadoServicio<List<AsistenciaResponseDto>> MarcarPresentesCurso(
         MarcarPresentesCursoDto dto,
         int usuarioId);
+
+    ResultadoServicio<List<ClaseDocenteDto>> ObtenerClasesDocente(int usuarioId);
 }

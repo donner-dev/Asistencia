@@ -4,7 +4,6 @@ using Asistencia_BusinessLayer.Services;
 using Asistencia_DataAccessLayer.Models.enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 
 namespace Asistencia_PresentationLayer.Controllers;
 
@@ -33,10 +32,7 @@ public class AsistenciaController : ApiControllerBase
             return Responder(resultado);
         }
 
-        return CreatedAtAction(
-            nameof(RegistrarEntradaDiaria),
-            new { id = resultado.Dato!.Id },
-            resultado.Dato);
+        return Ok(resultado.Dato);
     }
 
     [Authorize(Roles = "Docente,Admin")]
@@ -69,7 +65,7 @@ public class AsistenciaController : ApiControllerBase
         return Responder(resultado);
     }
 
-    [Authorize(Roles = "Admin,Preceptor")]
+    [Authorize(Roles = "Admin,Preceptor,Docente")]
     [HttpGet("entradas-curso")]
     public IActionResult ObtenerEntradasCurso([FromQuery] AnioCurso curso, [FromQuery] DateOnly fecha)
     {
@@ -109,13 +105,15 @@ public class AsistenciaController : ApiControllerBase
         return Responder(resultado);
     }
 
-    private int ObtenerUsuarioId()
+    [Authorize(Roles = "Docente,Admin")]
+    [HttpGet("mis-clases")]
+    public IActionResult ObtenerClasesDocente()
     {
-        var claim = User.FindFirst(ClaimTypes.NameIdentifier);
-        if (claim == null || !int.TryParse(claim.Value, out int userId))
-        {
-            throw new UnauthorizedAccessException("No se pudo identificar al usuario logueado.");
-        }
-        return userId;
+        ResultadoServicio<List<ClaseDocenteDto>> resultado =
+            _asistenciaService.ObtenerClasesDocente(ObtenerUsuarioId());
+
+        return Responder(resultado);
     }
+
+   
 }

@@ -47,35 +47,36 @@ public sealed class AsistenciaService : IAsistenciaService
         if (EsTardanza(dto.Estado) && dto.HoraIngreso is null)
             return Fallido<AsistenciaResponseDto>(TipoResultado.Invalido, "La hora de ingreso es obligatoria para una tardanza.");
 
-        AsistenciaDiaria? existente = _asistenciaRepository.ObtenerEntradaPorAlumnoYFecha(dto.AlumnoId, fecha);
-        if (existente is not null)
-            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "Ya existe una entrada para el alumno en esa fecha.");
-
         DateTime ahora = _reloj.AhoraUtc();
-        var registro = new AsistenciaDiaria
+        AsistenciaDiaria? registro = _asistenciaRepository.ObtenerEntradaPorAlumnoYFecha(dto.AlumnoId, fecha);
+        if (registro is null)
         {
-            AlumnoId = dto.AlumnoId,
-            Fecha = fecha,
-            Estado = dto.Estado,
-            Observacion = dto.Observacion,
-            CargadoPorUsuarioId = usuarioId,
-            CreadoEn = ahora,
-            ModificadoEn = ahora,
-            Tardanza = EsTardanza(dto.Estado),
-            HoraIngreso = dto.HoraIngreso
-        };
+            registro = new AsistenciaDiaria
+            {
+                AlumnoId = dto.AlumnoId,
+                Fecha = fecha,
+                CreadoEn = ahora
+            };
+            _asistenciaRepository.RegistrarEntrada(registro);
+        }
+
+        registro.Estado = dto.Estado;
+        registro.Observacion = dto.Observacion;
+        registro.CargadoPorUsuarioId = usuarioId;
+        registro.ModificadoEn = ahora;
+        registro.Tardanza = EsTardanza(dto.Estado);
+        registro.HoraIngreso = EsTardanza(dto.Estado) ? dto.HoraIngreso : null;
 
         try
         {
-            _asistenciaRepository.RegistrarEntrada(registro);
             _asistenciaRepository.Guardar();
         }
         catch (DbUpdateException)
         {
-            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "La entrada ya fue registrada por otra operación.");
+            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "La entrada no pudo guardarse por un conflicto concurrente.");
         }
 
-        return ResultadoServicio<AsistenciaResponseDto>.Correcto(Respuesta(registro.Id, alumno, dto.Estado, "Entrada registrada correctamente."));
+        return ResultadoServicio<AsistenciaResponseDto>.Correcto(Respuesta(registro.Id, alumno, dto.Estado, "Entrada diaria guardada correctamente."));
     }
 
     public ResultadoServicio<AsistenciaResponseDto> RegistrarRetiro(
@@ -140,30 +141,44 @@ public sealed class AsistenciaService : IAsistenciaService
         if (entrada?.HoraRetiro is not null)
             return Fallido<AsistenciaResponseDto>(TipoResultado.Invalido, "El alumno fue retirado y no puede modificarse desde el panel docente.");
 
-        if (_asistenciaRepository.ObtenerClasePorAlumnoMateriaYFecha(dto.AlumnoId, dto.AsignacionMateriaId, fecha) is not null)
-            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "Ya existe asistencia de aula para ese alumno y fecha.");
+        EstadoAsistencia estadoClase = entrada?.Estado == EstadoAsistencia.AusenteJustificado
+            ? EstadoAsistencia.AusenteJustificado
+            : dto.Estado;
 
         DateTime ahora = _reloj.AhoraUtc();
-        var registro = new AsistenciaClase
+        AsistenciaClase? registro = _asistenciaRepository.ObtenerClasePorAlumnoMateriaYFecha(
+            dto.AlumnoId,
+            dto.AsignacionMateriaId,
+            fecha);
+
+        if (registro is null)
         {
-            AlumnoId = dto.AlumnoId,
-            AsignacionMateriaId = dto.AsignacionMateriaId,
-            Fecha = fecha,
-            Estado = dto.Estado,
-            Observacion = dto.Observacion,
-            CargadoPorUsuarioId = usuarioId,
-            CreadoEn = ahora,
-            ModificadoEn = ahora
-        };
+            registro = new AsistenciaClase
+            {
+                AlumnoId = dto.AlumnoId,
+                AsignacionMateriaId = dto.AsignacionMateriaId,
+                Fecha = fecha,
+                Estado = estadoClase,
+                CreadoEn = ahora
+            };
+            _asistenciaRepository.RegistrarClase(registro);
+        }
+        else
+        {
+            registro.Estado = estadoClase;
+        }
+
+        registro.Observacion = dto.Observacion;
+        registro.CargadoPorUsuarioId = usuarioId;
+        registro.ModificadoEn = ahora;
 
         try
         {
-            _asistenciaRepository.RegistrarClase(registro);
             _asistenciaRepository.Guardar();
         }
         catch (DbUpdateException)
         {
-            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "La asistencia de aula ya fue registrada por otra operación.");
+            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "La asistencia de aula no pudo guardarse por un conflicto concurrente.");
         }
 
         return ResultadoServicio<AsistenciaResponseDto>.Correcto(
@@ -224,10 +239,19 @@ public sealed class AsistenciaService : IAsistenciaService
 
             AsistenciaDiaria? entrada = entradas.GetValueOrDefault(fila.AlumnoId);
             bool retirado = entrada?.HoraRetiro is not null;
-            EstadoAsistencia estado = retirado ? EstadoAsistencia.AusenteJustificadoRetiro : fila.Estado;
+            EstadoAsistencia estado = retirado
+                ? EstadoAsistencia.AusenteJustificadoRetiro
+                : entrada?.Estado == EstadoAsistencia.AusenteJustificado
+                    ? EstadoAsistencia.AusenteJustificado
+                    : fila.Estado;
 
-            if (!retirado && estado is not (EstadoAsistencia.Presente or EstadoAsistencia.Ausente))
+            if (!retirado
+                && entrada?.Estado != EstadoAsistencia.AusenteJustificado
+                && estado is not (EstadoAsistencia.Presente or EstadoAsistencia.Ausente))
                 return Fallido<PlanillaClaseDto>(TipoResultado.Invalido, "La asistencia de aula solo admite Presente o Ausente.");
+
+            if (retirado)
+                fila.Observacion = entrada?.MotivoRetiro;
 
             if (clases.TryGetValue(fila.AlumnoId, out AsistenciaClase? existente))
             {
@@ -266,14 +290,40 @@ public sealed class AsistenciaService : IAsistenciaService
 
     public ResultadoServicio<List<EntradaAlumnoDto>> ObtenerEntradasCurso(AnioCurso curso, DateOnly fecha, int usuarioId)
     {
+        Usuario? usuario = _usuarioRepository.ObtenerPorId(usuarioId);
+        if (usuario is null || !usuario.Activo)
+            return Fallido<List<EntradaAlumnoDto>>(TipoResultado.NoEncontrado, "El usuario no existe o está inactivo.");
+
+        if (usuario.Rol == RolUsuario.Docente)
+        {
+            Docente? docente = _docenteRepository.ObtenerPorIdConUsuario(usuarioId);
+            bool tieneAsignacion = docente is not null
+                && docente.Activo
+                && _asignacionRepository.ObtenerActivasPorCurso(curso)
+                    .Any(asignacion => asignacion.DocenteId == docente.Id);
+
+            if (!tieneAsignacion)
+                return Fallido<List<EntradaAlumnoDto>>(TipoResultado.Invalido, "El docente no está asignado a este curso.");
+        }
+
         fecha = NormalizarFecha(fecha);
         List<Alumno> alumnos = _alumnoRepository.ObtenerActivosPorCurso(curso);
         List<AsistenciaDiaria> entradas = _asistenciaRepository.ObtenerEntradasPorAlumnosYFecha(alumnos.Select(a => a.Id), fecha);
         Dictionary<int, AsistenciaDiaria> porAlumno = entradas.ToDictionary(a => a.AlumnoId);
 
+        Dictionary<int, List<AsistenciaClase>> clasesPorAlumno = _asistenciaRepository
+            .ObtenerClasesPorAlumnosYFecha(alumnos.Select(a => a.Id), fecha)
+            .GroupBy(clase => clase.AlumnoId)
+            .ToDictionary(grupo => grupo.Key, grupo => grupo.ToList());
+
         return ResultadoServicio<List<EntradaAlumnoDto>>.Correcto(alumnos.Select(alumno =>
         {
             porAlumno.TryGetValue(alumno.Id, out AsistenciaDiaria? entrada);
+            clasesPorAlumno.TryGetValue(alumno.Id, out List<AsistenciaClase>? clasesAlumno);
+            clasesAlumno ??= [];
+
+            var inconsistencias = CalcularInconsistencias(entrada, clasesAlumno);
+
             return new EntradaAlumnoDto
             {
                 AlumnoId = alumno.Id,
@@ -281,13 +331,15 @@ public sealed class AsistenciaService : IAsistenciaService
                 Estado = entrada?.Estado,
                 HoraIngreso = entrada?.HoraIngreso,
                 HoraRetiro = entrada?.HoraRetiro,
-                MotivoRetiro = entrada?.MotivoRetiro
+                MotivoRetiro = entrada?.MotivoRetiro,
+                TieneInconsistencia = inconsistencias.Count > 0,
+                Inconsistencias = inconsistencias
             };
         }).ToList());
     }
 
     public ResultadoServicio<List<AsistenciaResponseDto>> MarcarPresentesCurso(MarcarPresentesCursoDto dto, int usuarioId)
-    {
+    {  //  MarcarPresentesCursoDto =  dto.Fecha + dto.Curso
         DateOnly fecha = NormalizarFecha(dto.Fecha);
         List<Alumno> alumnos = _alumnoRepository.ObtenerActivosPorCurso(dto.Curso);
         List<AsistenciaDiaria> entradas = _asistenciaRepository.ObtenerEntradasPorAlumnosYFecha(alumnos.Select(a => a.Id), fecha);
@@ -297,23 +349,23 @@ public sealed class AsistenciaService : IAsistenciaService
 
         foreach (Alumno alumno in alumnos)
         {
-            if (!porAlumno.TryGetValue(alumno.Id, out AsistenciaDiaria? entrada))
+            if (porAlumno.TryGetValue(alumno.Id, out AsistenciaDiaria? entrada))
             {
-                entrada = new AsistenciaDiaria
-                {
-                    AlumnoId = alumno.Id,
-                    Fecha = fecha,
-                    CargadoPorUsuarioId = usuarioId,
-                    CreadoEn = ahora,
-                    ModificadoEn = ahora
-                };
-                _asistenciaRepository.RegistrarEntrada(entrada);
+                respuestas.Add(Respuesta(entrada.Id, alumno, entrada.Estado, "La entrada existente no fue modificada."));
+                continue;
             }
 
-            entrada.Estado = EstadoAsistencia.Presente;
-            entrada.Tardanza = false;
-            entrada.HoraIngreso = null;
-            entrada.ModificadoEn = ahora;
+            entrada = new AsistenciaDiaria
+            {
+                AlumnoId = alumno.Id,
+                Fecha = fecha,
+                Estado = EstadoAsistencia.Presente,
+                Tardanza = false,
+                CargadoPorUsuarioId = usuarioId,
+                CreadoEn = ahora,
+                ModificadoEn = ahora
+            };
+            _asistenciaRepository.RegistrarEntrada(entrada);
             respuestas.Add(Respuesta(entrada.Id, alumno, entrada.Estado, "Entrada marcada como presente."));
         }
 
@@ -327,6 +379,31 @@ public sealed class AsistenciaService : IAsistenciaService
         }
 
         return ResultadoServicio<List<AsistenciaResponseDto>>.Correcto(respuestas);
+    }
+
+    public ResultadoServicio<List<ClaseDocenteDto>> ObtenerClasesDocente(int usuarioId)
+    {
+        Usuario? usuario = _usuarioRepository.ObtenerPorId(usuarioId);
+        if (usuario is null || !usuario.Activo)
+            return Fallido<List<ClaseDocenteDto>>(TipoResultado.NoEncontrado, "El usuario no existe o está inactivo.");
+
+        if (usuario.Rol != RolUsuario.Docente)
+            return Fallido<List<ClaseDocenteDto>>(TipoResultado.Invalido, "La operación corresponde a un Docente.");
+
+        Docente? docente = _docenteRepository.ObtenerPorIdConUsuario(usuarioId);
+        if (docente is null || !docente.Activo)
+            return Fallido<List<ClaseDocenteDto>>(TipoResultado.NoEncontrado, "El docente no existe o está inactivo.");
+
+        List<AsignacionMateria> asignaciones = _asignacionRepository.ObtenerActivasPorDocente(docente.Id);
+        List<ClaseDocenteDto> resultado = asignaciones.Select(asignacion => new ClaseDocenteDto
+        {
+            AsignacionMateriaId = asignacion.Id,
+            Curso = (int)asignacion.Curso,
+            MateriaId = asignacion.MateriaId,
+            MateriaNombre = asignacion.Materia.Nombre
+        }).ToList();
+
+        return ResultadoServicio<List<ClaseDocenteDto>>.Correcto(resultado);
     }
 
     private ResultadoServicio<AsignacionMateria> ValidarAsignacion(int asignacionMateriaId, int usuarioId)
@@ -353,17 +430,27 @@ public sealed class AsistenciaService : IAsistenciaService
     {
         EstadoAsistencia estadoHeredado = entrada?.HoraRetiro is not null
             ? EstadoAsistencia.AusenteJustificadoRetiro
-            : entrada?.Estado is EstadoAsistencia.Presente or EstadoAsistencia.Tardanza or EstadoAsistencia.TardanzaJustificada
-                ? EstadoAsistencia.Presente
-                : EstadoAsistencia.Ausente;
-        EstadoAsistencia estado = entrada?.HoraRetiro is not null ? estadoHeredado : clase?.Estado ?? estadoHeredado;
-        string? inconsistencia = entrada?.Estado is EstadoAsistencia.Ausente or EstadoAsistencia.AusenteJustificado
+            : entrada?.Estado switch
+            {
+                EstadoAsistencia.Presente => EstadoAsistencia.Presente,
+                EstadoAsistencia.Tardanza => EstadoAsistencia.Presente,
+                EstadoAsistencia.TardanzaJustificada => EstadoAsistencia.Presente,
+                EstadoAsistencia.AusenteJustificado => EstadoAsistencia.AusenteJustificado,
+                _ => EstadoAsistencia.Ausente
+            };
+        EstadoAsistencia estado = entrada?.HoraRetiro is not null
+            ? EstadoAsistencia.AusenteJustificadoRetiro
+            : clase?.Estado ?? estadoHeredado;
+        string? inconsistencia = entrada?.HoraRetiro is not null
             && clase?.Estado == EstadoAsistencia.Presente
-                ? "El alumno figuraba ausente en la entrada y apareció en clase."
-                : entrada?.Estado is EstadoAsistencia.Presente or EstadoAsistencia.Tardanza or EstadoAsistencia.TardanzaJustificada
-                && clase?.Estado == EstadoAsistencia.Ausente
-                    ? "El alumno figuraba presente en la entrada y no aparece en clase."
-                    : null;
+                ? "El alumno figura retirado y apareció presente en una clase posterior."
+                : entrada?.Estado is EstadoAsistencia.Ausente or EstadoAsistencia.AusenteJustificado
+                    && clase?.Estado == EstadoAsistencia.Presente
+                        ? "El alumno figuraba ausente en la entrada y apareció en clase."
+                        : entrada?.Estado is EstadoAsistencia.Presente or EstadoAsistencia.Tardanza or EstadoAsistencia.TardanzaJustificada
+                            && clase?.Estado == EstadoAsistencia.Ausente
+                                ? "El alumno figuraba presente en la entrada y no aparece en clase."
+                                : null;
 
         return new FilaPlanillaClaseDto
         {
@@ -372,6 +459,34 @@ public sealed class AsistenciaService : IAsistenciaService
             Observacion = clase?.Observacion ?? entrada?.MotivoRetiro,
             Inconsistencia = inconsistencia
         };
+    }
+
+    private static List<string> CalcularInconsistencias(
+        AsistenciaDiaria? entrada,
+        IEnumerable<AsistenciaClase> clases)
+    {
+        var inconsistencias = new List<string>();
+        List<AsistenciaClase> registros = clases.ToList();
+
+        if (entrada?.HoraRetiro is not null
+            && registros.Any(clase => clase.Estado == EstadoAsistencia.Presente))
+        {
+            inconsistencias.Add("El alumno figura retirado y apareció presente en una clase posterior.");
+        }
+
+        if (entrada?.Estado is EstadoAsistencia.Ausente or EstadoAsistencia.AusenteJustificado
+            && registros.Any(clase => clase.Estado == EstadoAsistencia.Presente))
+        {
+            inconsistencias.Add("El alumno figuraba ausente en la entrada y apareció en clase.");
+        }
+
+        if (entrada?.Estado is EstadoAsistencia.Presente or EstadoAsistencia.Tardanza or EstadoAsistencia.TardanzaJustificada
+            && registros.Any(clase => clase.Estado == EstadoAsistencia.Ausente))
+        {
+            inconsistencias.Add("El alumno figuraba presente en la entrada y no aparece en clase.");
+        }
+
+        return inconsistencias;
     }
 
     private static bool EsTardanza(EstadoAsistencia estado) =>

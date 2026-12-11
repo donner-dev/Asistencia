@@ -35,6 +35,16 @@ public class AsignacionMateriaRepository : Repository<AsignacionMateria>, IAsign
     return asignaciones;
   }
 
+  public List<AsignacionMateria> ObtenerActivasPorDocente(int docenteId) {
+    return _dbSet
+        .Include(a => a.Materia)
+        .Include(a => a.Docente)
+        .Where(a => a.Activo && a.Docente.Activo && a.DocenteId == docenteId)
+        .OrderBy(a => a.Curso)
+        .ThenBy(a => a.Materia.Nombre)
+        .ToList();
+  }
+
   public AsignacionMateria? ObtenerPorIdConDetalle(int id) {
     AsignacionMateria? asignacion = _dbSet
         .Include(a => a.Materia)

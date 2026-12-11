@@ -1,0 +1,17 @@
+﻿using Asistencia_DataAccessLayer.Models.enums;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace Asistencia_BusinessLayer.DTOs {
+  public sealed class EntradaAlumnoDTO {
+    public int AlumnoId { get; set; }
+    public string NombreCompleto { get; set; } = string.Empty;
+    public EstadoAsistencia? Estado { get; set; }
+    public TimeOnly? HoraIngreso { get; set; }
+    public TimeOnly? HoraRetiro { get; set; }
+    public string? MotivoRetiro { get; set; }
+    public bool TieneInconsistencia { get; set; }
+    public List<string> Inconsistencias { get; set; } = [];
+  }
+}

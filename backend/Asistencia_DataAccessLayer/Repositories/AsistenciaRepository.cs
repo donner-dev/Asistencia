@@ -42,6 +42,13 @@ namespace Asistencia_DataAccessLayer.Repositories
                 .ToList();
         }
 
+        public List<AsistenciaClase> ObtenerClasesPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha)
+        {
+            return _context.AsistenciasClases
+                .Where(a => alumnoIds.Contains(a.AlumnoId) && a.Fecha == fecha)
+                .ToList();
+        }
+
         public List<Alumno> ObtenerAlumnosActivosPorCurso(AnioCurso curso)
         {
             return _context.Alumnos

@@ -17,4 +17,6 @@ public sealed class EntradaAlumnoDto
     public TimeOnly? HoraIngreso { get; set; }
     public TimeOnly? HoraRetiro { get; set; }
     public string? MotivoRetiro { get; set; }
+    public bool TieneInconsistencia { get; set; }
+    public List<string> Inconsistencias { get; set; } = [];
 }
