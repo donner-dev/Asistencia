@@ -9,14 +9,18 @@ namespace Asistencia_DataAccessLayer.Models {
   public class RegistroAsistencia {
     [Key]
     public int Id { get; set; }
-    public int AlumnoId { get; set; }
 
+    public int AlumnoId { get; set; }
     public Alumno Alumno { get; set; } = null!;
+
     public DateOnly Fecha { get; set; }
     public EstadoAsistencia Estado { get; set; }
     public string? Observacion { get; set; }
+
     public int CargadoPorUsuarioId { get; set; }
+    public Usuario CargadoPorUsuario { get; set; } = null!;
     public DateTime CreadoEn { get;set; }
+    public DateTime ModificadoEn { get; set; }
 
   }
 }

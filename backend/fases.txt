@@ -1,0 +1,27 @@
+Fases 
+
+FASE ACTUAL : FASE 5
+
+
+Fase 0: preparación. Repositorio en GitHub, .gitignore (con dotnet new gitignore) y docker-compose.yml con PostgreSQL. Listo cuando: hacés git push sin errores y docker compose up -d deja PostgreSQL corriendo.
+
+Fase 1: cimientos de datos. Los 3 enums, los modelos y RegistroAsistencia; el AsistenciaDbContext con los DbSet, los índices únicos y HasData para los 6 cursos y las materias; la cadena de conexión en appsettings.Development.json, AddDbContext con UseNpgsql en Program.cs, y la primera migración con --project y --startup-project. 
+Listo cuando: las tablas y los índices únicos aparecen en la base (verificalo con DBeaver o pgAdmin).
+
+
+Fase 2: el primer recorrido completo (la más importante). 
+Repository<T>, un Service y un CursosController de solo lectura (GET). Listo cuando: Swagger devuelve los 6 cursos que salen de PostgreSQL pasando por todas las capas. Después repetís lo mismo para Materias.
+
+Fase 3: login y roles. IUsuarioRepository, un hasher de contraseñas probado (el PasswordHasher de ASP.NET Core o BCrypt, nunca uno propio), AuthService, JWT con Microsoft.AspNetCore.Authentication.JwtBearer y validez de 12 horas desde la configuración, [Authorize(Roles = ...)] y el inicializador que crea el Admin y el Preceptor si no hay usuarios. Listo cuando: el login devuelve un token, un endpoint protegido responde 401 sin token y 403 con un rol incorrecto. El frontend puede arrancar desde acá usando Swagger como contrato.
+
+Fase 4: administración. Alumnos (reglas 1, 3 y 4), Docentes con su Usuario creados en la misma operación (un solo Guardar, misma transacción), Asignaciones y restablecimiento de contraseña. Listo cuando: por Swagger podés cargar los datos de prueba de un curso completo.
+
+Fase 5: entrada. Lista del curso (alumnos activos cruzados con su fila de entrada), marcar un alumno, «Marcar presentes», retiro y ausencia justificada (reglas 5 a 9 y 16 a 19). Listo cuando: «Marcar presentes» dos veces no duplica, una Tardanza sin hora es rechazada y un Docente recibe 403.
+
+Fase 6: aula. ObtenerClasesDelDocente, la planilla y el guardado (reglas 10 a 15, 17 y 18). La planilla combina alumnos activos del curso, su fila de entrada y su fila de aula si existe; como son unos 16 alumnos, traé las tres listas y armalas en memoria, es más simple que un cruce complejo. Listo cuando: un docente abre solo sus clases, guarda una planilla y la inconsistencia se marca bien.
+
+Fase 7: lotes y sincronización por API. Endpoints que aceptan una lista; por cada ítem buscan por la clave única y, si existe, actualizan solo si ModificadoEn es más nuevo; si no existe, insertan (reglas 19 y 20). Listo cuando: enviar el mismo lote dos veces no duplica nada.
+
+Fase 8: panel y reportes. El panel usa los mismos cruces que la planilla (reglas 14 y 22 a 25). Empezá por la lista del día, seguí con el historial y dejá los porcentajes para el final. Listo cuando: los números coinciden con una cuenta hecha a mano sobre datos de prueba.
+
+Fase 9: deploy. Dockerfile de la API, variables de entorno (la cadena de conexión y la clave JWT nunca van en el código), migraciones aplicadas en la base de Neon y prueba por Swagger en la URL pública.

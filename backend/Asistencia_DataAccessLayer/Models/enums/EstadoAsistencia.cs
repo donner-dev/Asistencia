@@ -9,7 +9,6 @@ namespace Asistencia_DataAccessLayer.Models.enums {
         Tardanza,
         TardanzaJustificada,
         AusenteJustificado,
-        Retirado,
-        ClaseSinDocente
-    }
+        AusenteJustificadoRetiro
+  }
 }

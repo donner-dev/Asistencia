@@ -10,9 +10,9 @@ namespace Asistencia_PresentationLayer.Controllers {
   //revisar si estan bien puestos estas restricciones en los otros controllers
   [ApiController] //hola soy un api controller osea un controller que controllea apis 
   [Route("api/[controller]")] //api/docentes of cors
-  public class DocenteController : ApiControllerBase {
+  public class DocentesController : ApiControllerBase {
     private readonly IDocenteService _docenteService;
-    public DocenteController(IDocenteService docenteService) {
+    public DocentesController(IDocenteService docenteService) {
       _docenteService = docenteService;
     }
 

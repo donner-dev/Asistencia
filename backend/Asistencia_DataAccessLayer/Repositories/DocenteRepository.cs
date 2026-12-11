@@ -31,5 +31,11 @@ namespace Asistencia_DataAccessLayer.Repositories {
         .FirstOrDefault(d => d.UsuarioId == usuarioId);
       return docente;
     }
+
+    public Docente? ObtenerPorIdConUsuarioId(int docenteId) {
+      return _dbSet
+        .Include(d => d.Usuario)
+        .FirstOrDefault(d => d.Id == docenteId);
+    }
   }
 }

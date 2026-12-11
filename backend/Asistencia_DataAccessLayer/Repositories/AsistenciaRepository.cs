@@ -28,6 +28,20 @@ namespace Asistencia_DataAccessLayer.Repositories
                                   && a.Fecha == fecha);
         }
 
+        public List<AsistenciaDiaria> ObtenerEntradasPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha)
+        {
+            return _context.AsistenciasDiarias
+                .Where(a => alumnoIds.Contains(a.AlumnoId) && a.Fecha == fecha)
+                .ToList();
+        }
+
+        public List<AsistenciaClase> ObtenerClasesPorAsignacionYFecha(int asignacionMateriaId, DateOnly fecha)
+        {
+            return _context.AsistenciasClases
+                .Where(a => a.AsignacionMateriaId == asignacionMateriaId && a.Fecha == fecha)
+                .ToList();
+        }
+
         public List<Alumno> ObtenerAlumnosActivosPorCurso(AnioCurso curso)
         {
             return _context.Alumnos

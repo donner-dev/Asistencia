@@ -1,16 +1,38 @@
 using Asistencia_BusinessLayer.Common;
 using Asistencia_BusinessLayer.DTOs;
+using Asistencia_DataAccessLayer.Models.enums;
 
-namespace Asistencia_BusinessLayer.Services
+namespace Asistencia_BusinessLayer.Services;
+
+public interface IAsistenciaService
 {
-    public interface IAsistenciaService
-    {
-        ResultadoServicio<AsistenciaResponseDto> RegistrarEntradaDiaria(
-            RegistrarAsistenciaDto dto, 
-            int usuarioIdQueRegistra);
+    ResultadoServicio<AsistenciaResponseDto> RegistrarEntrada(
+        RegistrarEntradaDto dto,
+        int usuarioId);
 
-        ResultadoServicio<AsistenciaResponseDto> RegistrarAsistenciaClase(
-            RegistrarAsistenciaDto dto, 
-            int usuarioIdQueRegistra);
-    }
+    ResultadoServicio<AsistenciaResponseDto> RegistrarRetiro(
+        RegistrarRetiroDto dto,
+        int usuarioId);
+
+    ResultadoServicio<AsistenciaResponseDto> RegistrarAsistenciaClase(
+        RegistrarAsistenciaClaseDto dto,
+        int usuarioId);
+
+    ResultadoServicio<PlanillaClaseDto> ObtenerPlanillaClase(
+        int asignacionMateriaId,
+        DateOnly fecha,
+        int usuarioId);
+
+    ResultadoServicio<PlanillaClaseDto> GuardarPlanillaClase(
+        GuardarPlanillaClaseDto dto,
+        int usuarioId);
+
+    ResultadoServicio<List<EntradaAlumnoDto>> ObtenerEntradasCurso(
+        AnioCurso curso,
+        DateOnly fecha,
+        int usuarioId);
+
+    ResultadoServicio<List<AsistenciaResponseDto>> MarcarPresentesCurso(
+        MarcarPresentesCursoDto dto,
+        int usuarioId);
 }

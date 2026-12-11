@@ -121,6 +121,7 @@ builder.Services.AddScoped<IAsignacionMateriaService, AsignacionMateriaService>(
 
 builder.Services.AddScoped<IAsistenciaRepository, AsistenciaRepository>();
 builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
+builder.Services.AddScoped<IRelojService, RelojService>();
 var app = builder.Build();
 UsuariosIniciales.Crear(app.Services, app.Configuration);
 //init users superiores, solo si no están hechos ya
