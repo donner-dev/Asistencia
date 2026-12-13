@@ -105,9 +105,40 @@ public class AsistenciaController : ApiControllerBase
         return Responder(resultado);
     }
 
+    [Authorize(Roles = "Admin,Preceptor")]
+    [HttpPost("sync/entradas-diarias")]
+    public IActionResult SincronizarEntradasDiarias([FromBody] List<EntradaDiariaSyncDto>? lote)
+    {
+        if (lote is null)
+        {
+            return BadRequest(new { Message = "El cuerpo debe ser una lista de operaciones." });
+        }
+
+        ResultadoServicio<List<SyncResultadoDto>> resultado =
+            _asistenciaService.SincronizarEntradasDiarias(lote, ObtenerUsuarioId());
+
+        return Responder(resultado);
+    }
+
+    [Authorize(Roles = "Docente,Admin")]
+    [HttpPost("sync/planillas-clase")]
+    public IActionResult SincronizarPlanillasClase([FromBody] List<PlanillaClaseSyncDto>? lote)
+    {
+        if (lote is null)
+        {
+            return BadRequest(new { Message = "El cuerpo debe ser una lista de operaciones." });
+        }
+
+        ResultadoServicio<List<SyncResultadoDto>> resultado =
+            _asistenciaService.SincronizarPlanillasClase(lote, ObtenerUsuarioId());
+
+        return Responder(resultado);
+    }
+
     [Authorize(Roles = "Docente,Admin")]
     [HttpGet("mis-clases")]
     public IActionResult ObtenerClasesDocente()
+
     {
         ResultadoServicio<List<ClaseDocenteDto>> resultado =
             _asistenciaService.ObtenerClasesDocente(ObtenerUsuarioId());

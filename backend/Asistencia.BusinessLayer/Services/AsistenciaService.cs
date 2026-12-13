@@ -381,6 +381,296 @@ public sealed class AsistenciaService : IAsistenciaService
         return ResultadoServicio<List<AsistenciaResponseDto>>.Correcto(respuestas);
     }
 
+    public ResultadoServicio<List<SyncResultadoDto>> SincronizarEntradasDiarias(
+        IReadOnlyCollection<EntradaDiariaSyncDto> lotes,
+        int usuarioId)
+    {
+        if (lotes.Count == 0)
+            return ResultadoServicio<List<SyncResultadoDto>>.Correcto([]);
+
+        var resultados = new List<SyncResultadoDto>();
+
+        foreach (EntradaDiariaSyncDto item in lotes)
+        {
+            Guid operacionId = item.OperacionId;
+            if (operacionId == Guid.Empty)
+            {
+                resultados.Add(Rechazado(operacionId, "El operacionId es obligatorio."));
+                continue;
+            }
+
+            if (item.Fecha == default || item.UpdatedAtUtc == default || item.UpdatedAtUtc.Kind == DateTimeKind.Unspecified)
+            {
+                resultados.Add(Rechazado(operacionId, "fecha y updatedAtUtc en UTC son obligatorios."));
+                continue;
+            }
+
+            DateTime updatedAt = NormalizarUtc(item.UpdatedAtUtc);
+            if (updatedAt > _reloj.AhoraUtc().AddHours(24))
+            {
+                resultados.Add(Rechazado(operacionId, "El reloj del cliente informa una fecha demasiado futura.", TipoResultado.Conflicto));
+                continue;
+            }
+
+            if (!EsEstadoDiario(item.Estado))
+            {
+                resultados.Add(Rechazado(operacionId, "El estado no es válido para la entrada diaria."));
+                continue;
+            }
+
+            if (EsTardanza(item.Estado) && item.HoraIngreso is null)
+            {
+                resultados.Add(Rechazado(operacionId, "La hora de ingreso es obligatoria para una tardanza."));
+                continue;
+            }
+
+            DateOnly fecha = item.Fecha;
+            AsistenciaDiaria? porOperacion = _asistenciaRepository.ObtenerEntradaPorSyncUUID(operacionId);
+            if (porOperacion is not null)
+            {
+                if (CoincideEntrada(porOperacion, item))
+                    resultados.Add(Aplicado(operacionId, "yaaplicado", porOperacion, porOperacion.Id));
+                else
+                    resultados.Add(Rechazado(operacionId, "El operacionId ya se utilizó con otros datos.", TipoResultado.Conflicto));
+                continue;
+            }
+
+            Alumno? alumno = _alumnoRepository.ObtenerPorId(item.AlumnoId);
+            if (alumno is null || !alumno.Activo)
+            {
+                resultados.Add(Rechazado(operacionId, "El alumno no existe o está dado de baja."));
+                continue;
+            }
+
+            AsistenciaDiaria? existente = _asistenciaRepository.ObtenerEntradaPorAlumnoYFecha(item.AlumnoId, fecha);
+
+            if (existente is not null)
+            {
+                if (updatedAt < existente.ModificadoEn)
+                {
+                    resultados.Add(new SyncResultadoDto
+                    {
+                        OperacionId = operacionId,
+                        Resultado = "ignoradoservidormasnuevo",
+                        Mensaje = "El servidor conserva una modificación más reciente.",
+                        RegistroId = existente.Id,
+                        ServerModificadoEn = existente.ModificadoEn
+                    });
+                    continue;
+                }
+
+                if (updatedAt == existente.ModificadoEn)
+                {
+                    if (CoincideEntrada(existente, item))
+                    {
+                        existente.SyncUUID = operacionId;
+                        try { _asistenciaRepository.Guardar(); }
+                        catch (DbUpdateException) { _asistenciaRepository.Descartar(existente); resultados.Add(Rechazado(operacionId, "No pudo confirmarse la operación.", TipoResultado.Conflicto)); continue; }
+                        resultados.Add(Aplicado(operacionId, "yaaplicado", existente, existente.Id));
+                    }
+                    else
+                    {
+                        resultados.Add(new SyncResultadoDto
+                        {
+                            OperacionId = operacionId,
+                            Resultado = "conflicto",
+                            Mensaje = "El mismo timestamp corresponde a datos distintos.",
+                            RegistroId = existente.Id,
+                            ServerModificadoEn = existente.ModificadoEn
+                        });
+                    }
+                    continue;
+                }
+
+                existente.Estado = item.Estado;
+                existente.Observacion = item.Observacion;
+                existente.HoraIngreso = EsTardanza(item.Estado) ? item.HoraIngreso : null;
+                existente.Tardanza = EsTardanza(item.Estado);
+                existente.CargadoPorUsuarioId = usuarioId;
+                existente.ModificadoEn = updatedAt;
+                existente.SyncUUID = operacionId;
+
+                try { _asistenciaRepository.Guardar(); }
+                catch (DbUpdateException) { _asistenciaRepository.Descartar(existente); resultados.Add(Rechazado(operacionId, "La entrada no pudo sincronizarse.", TipoResultado.Conflicto)); continue; }
+
+                resultados.Add(Aplicado(operacionId, "aplicado", existente, existente.Id));
+                continue;
+            }
+
+            DateTime ahora = _reloj.AhoraUtc();
+            var nuevo = new AsistenciaDiaria
+            {
+                AlumnoId = item.AlumnoId,
+                Fecha = fecha,
+                Estado = item.Estado,
+                Observacion = item.Observacion,
+                HoraIngreso = EsTardanza(item.Estado) ? item.HoraIngreso : null,
+                Tardanza = EsTardanza(item.Estado),
+                CargadoPorUsuarioId = usuarioId,
+                CreadoEn = ahora,
+                ModificadoEn = updatedAt,
+                SyncUUID = operacionId
+            };
+            _asistenciaRepository.RegistrarEntrada(nuevo);
+
+            try { _asistenciaRepository.Guardar(); }
+            catch (DbUpdateException) { _asistenciaRepository.Descartar(nuevo); resultados.Add(Rechazado(operacionId, "La entrada no pudo crearse.", TipoResultado.Conflicto)); continue; }
+
+            resultados.Add(Aplicado(operacionId, "aplicado", nuevo, nuevo.Id));
+        }
+
+        return ResultadoServicio<List<SyncResultadoDto>>.Correcto(resultados);
+    }
+
+    public ResultadoServicio<List<SyncResultadoDto>> SincronizarPlanillasClase(
+        IReadOnlyCollection<PlanillaClaseSyncDto> lotes,
+        int usuarioId)
+    {
+        if (lotes.Count == 0)
+            return ResultadoServicio<List<SyncResultadoDto>>.Correcto([]);
+
+        var resultados = new List<SyncResultadoDto>();
+
+        foreach (PlanillaClaseSyncDto item in lotes)
+        {
+            Guid operacionId = item.OperacionId;
+            if (operacionId == Guid.Empty)
+            {
+                resultados.Add(Rechazado(operacionId, "El operacionId es obligatorio."));
+                continue;
+            }
+
+            if (item.Fecha == default || item.UpdatedAtUtc == default || item.UpdatedAtUtc.Kind == DateTimeKind.Unspecified)
+            {
+                resultados.Add(Rechazado(operacionId, "fecha y updatedAtUtc en UTC son obligatorios."));
+                continue;
+            }
+
+            DateTime updatedAt = NormalizarUtc(item.UpdatedAtUtc);
+            if (updatedAt > _reloj.AhoraUtc().AddHours(24))
+            {
+                resultados.Add(Rechazado(operacionId, "El reloj del cliente informa una fecha demasiado futura.", TipoResultado.Conflicto));
+                continue;
+            }
+
+            ResultadoServicio<AsignacionMateria> autorizacion = ValidarAsignacion(item.AsignacionMateriaId, usuarioId);
+            if (autorizacion.Tipo != TipoResultado.Ok)
+            {
+                resultados.Add(Rechazado(operacionId, autorizacion.Mensaje, autorizacion.Tipo));
+                continue;
+            }
+
+            Alumno? alumno = _alumnoRepository.ObtenerPorId(item.AlumnoId);
+            if (alumno is null || !alumno.Activo || alumno.Curso != autorizacion.Dato!.Curso)
+            {
+                resultados.Add(Rechazado(operacionId, "El alumno no existe o no pertenece al curso de la asignación."));
+                continue;
+            }
+
+            if (item.Estado is not (EstadoAsistencia.Presente or EstadoAsistencia.Ausente))
+            {
+                resultados.Add(Rechazado(operacionId, "La asistencia de aula solo admite Presente o Ausente."));
+                continue;
+            }
+
+            DateOnly fecha = item.Fecha;
+            AsistenciaDiaria? entrada = _asistenciaRepository.ObtenerEntradaPorAlumnoYFecha(item.AlumnoId, fecha);
+            if (entrada?.HoraRetiro is not null)
+            {
+                resultados.Add(Rechazado(operacionId, "El alumno fue retirado y no puede modificarse desde el panel docente."));
+                continue;
+            }
+
+            EstadoAsistencia estadoClase = entrada?.Estado == EstadoAsistencia.AusenteJustificado
+                ? EstadoAsistencia.AusenteJustificado
+                : item.Estado;
+
+            AsistenciaClase? porOperacion = _asistenciaRepository.ObtenerClasePorSyncUUID(operacionId);
+            if (porOperacion is not null)
+            {
+                if (CoincideClase(porOperacion, item, estadoClase))
+                    resultados.Add(AplicadoClase(operacionId, "yaaplicado", porOperacion));
+                else
+                    resultados.Add(Rechazado(operacionId, "El operacionId ya se utilizó con otros datos.", TipoResultado.Conflicto));
+                continue;
+            }
+
+            AsistenciaClase? existente = _asistenciaRepository.ObtenerClasePorAlumnoMateriaYFecha(item.AlumnoId, item.AsignacionMateriaId, fecha);
+            if (existente is not null)
+            {
+                if (updatedAt < existente.ModificadoEn)
+                {
+                    resultados.Add(new SyncResultadoDto
+                    {
+                        OperacionId = operacionId,
+                        Resultado = "ignoradoservidormasnuevo",
+                        Mensaje = "El servidor conserva una modificación más reciente.",
+                        RegistroId = existente.Id,
+                        ServerModificadoEn = existente.ModificadoEn
+                    });
+                    continue;
+                }
+
+                if (updatedAt == existente.ModificadoEn)
+                {
+                    if (existente.Estado == estadoClase && existente.Observacion == item.Observacion)
+                    {
+                        existente.SyncUUID = operacionId;
+                        try { _asistenciaRepository.Guardar(); }
+                        catch (DbUpdateException) { _asistenciaRepository.Descartar(existente); resultados.Add(Rechazado(operacionId, "No pudo confirmarse la operación.", TipoResultado.Conflicto)); continue; }
+                        resultados.Add(AplicadoClase(operacionId, "yaaplicado", existente));
+                    }
+                    else
+                    {
+                        resultados.Add(new SyncResultadoDto
+                        {
+                            OperacionId = operacionId,
+                            Resultado = "conflicto",
+                            Mensaje = "El mismo timestamp corresponde a datos distintos.",
+                            RegistroId = existente.Id,
+                            ServerModificadoEn = existente.ModificadoEn
+                        });
+                    }
+                    continue;
+                }
+
+                existente.Estado = estadoClase;
+                existente.Observacion = item.Observacion;
+                existente.CargadoPorUsuarioId = usuarioId;
+                existente.ModificadoEn = updatedAt;
+                existente.SyncUUID = operacionId;
+
+                try { _asistenciaRepository.Guardar(); }
+                catch (DbUpdateException) { _asistenciaRepository.Descartar(existente); resultados.Add(Rechazado(operacionId, "La asistencia de aula no pudo sincronizarse.", TipoResultado.Conflicto)); continue; }
+
+                resultados.Add(AplicadoClase(operacionId, "aplicado", existente));
+                continue;
+            }
+
+            DateTime ahora = _reloj.AhoraUtc();
+            var nuevo = new AsistenciaClase
+            {
+                AlumnoId = item.AlumnoId,
+                AsignacionMateriaId = item.AsignacionMateriaId,
+                Fecha = fecha,
+                Estado = estadoClase,
+                Observacion = item.Observacion,
+                CargadoPorUsuarioId = usuarioId,
+                CreadoEn = ahora,
+                ModificadoEn = updatedAt,
+                SyncUUID = operacionId
+            };
+            _asistenciaRepository.RegistrarClase(nuevo);
+
+            try { _asistenciaRepository.Guardar(); }
+            catch (DbUpdateException) { _asistenciaRepository.Descartar(nuevo); resultados.Add(Rechazado(operacionId, "La asistencia de aula no pudo crearse.", TipoResultado.Conflicto)); continue; }
+
+            resultados.Add(AplicadoClase(operacionId, "aplicado", nuevo));
+        }
+
+        return ResultadoServicio<List<SyncResultadoDto>>.Correcto(resultados);
+    }
+
     public ResultadoServicio<List<ClaseDocenteDto>> ObtenerClasesDocente(int usuarioId)
     {
         Usuario? usuario = _usuarioRepository.ObtenerPorId(usuarioId);
@@ -455,6 +745,9 @@ public sealed class AsistenciaService : IAsistenciaService
         return new FilaPlanillaClaseDto
         {
             AlumnoId = alumno.Id,
+            Dni = alumno.Dni,
+            Nombre = alumno.Nombre,
+            Apellido = alumno.Apellido,
             Estado = estado,
             Observacion = clase?.Observacion ?? entrada?.MotivoRetiro,
             Inconsistencia = inconsistencia
@@ -495,6 +788,50 @@ public sealed class AsistenciaService : IAsistenciaService
     private static bool EsEstadoDiario(EstadoAsistencia estado) =>
         estado is EstadoAsistencia.Presente or EstadoAsistencia.Ausente or EstadoAsistencia.Tardanza
             or EstadoAsistencia.TardanzaJustificada or EstadoAsistencia.AusenteJustificado;
+
+    private static bool CoincideEntrada(AsistenciaDiaria registro, EntradaDiariaSyncDto item) =>
+        registro.AlumnoId == item.AlumnoId
+        && registro.Fecha == item.Fecha
+        && registro.Estado == item.Estado
+        && registro.Observacion == item.Observacion
+        && registro.HoraIngreso == (EsTardanza(item.Estado) ? item.HoraIngreso : null);
+
+    private static bool CoincideClase(AsistenciaClase registro, PlanillaClaseSyncDto item, EstadoAsistencia estado) =>
+        registro.AlumnoId == item.AlumnoId
+        && registro.AsignacionMateriaId == item.AsignacionMateriaId
+        && registro.Fecha == item.Fecha
+        && registro.Estado == estado
+        && registro.Observacion == item.Observacion;
+
+    private static DateTime NormalizarUtc(DateTime value) =>
+        value.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(value, DateTimeKind.Utc)
+            : value.ToUniversalTime();
+
+    private static SyncResultadoDto Rechazado(Guid operacionId, string mensaje, TipoResultado tipo = TipoResultado.Invalido) => new()
+    {
+        OperacionId = operacionId,
+        Resultado = tipo == TipoResultado.Conflicto ? "conflicto" : "rechazado",
+        Mensaje = mensaje
+    };
+
+    private static SyncResultadoDto Aplicado(Guid operacionId, string resultado, RegistroAsistencia registro, int registroId) => new()
+    {
+        OperacionId = operacionId,
+        Resultado = resultado,
+        Mensaje = resultado == "yaaplicado" ? "La operación ya fue aplicada." : "Operación aplicada.",
+        RegistroId = registroId,
+        ServerModificadoEn = registro.ModificadoEn
+    };
+
+    private static SyncResultadoDto AplicadoClase(Guid operacionId, string resultado, AsistenciaClase registro) => new()
+    {
+        OperacionId = operacionId,
+        Resultado = resultado,
+        Mensaje = resultado == "yaaplicado" ? "La operación ya fue aplicada." : "Operación aplicada.",
+        RegistroId = registro.Id,
+        ServerModificadoEn = registro.ModificadoEn
+    };
 
     private DateOnly NormalizarFecha(DateOnly fecha) =>
         fecha == default ? _reloj.HoyArgentina() : fecha;

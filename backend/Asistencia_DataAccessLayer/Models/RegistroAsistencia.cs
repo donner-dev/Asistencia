@@ -21,6 +21,10 @@ namespace Asistencia_DataAccessLayer.Models {
     public Usuario CargadoPorUsuario { get; set; } = null!;
     public DateTime CreadoEn { get;set; }
     public DateTime ModificadoEn { get; set; }
+    public Guid? SyncUUID { get; set; }
+
+    // UUID persistido para que repetir una operación tenga resultado idempotente.
+
 
   }
 }

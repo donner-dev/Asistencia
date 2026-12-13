@@ -28,6 +28,17 @@ namespace Asistencia_DataAccessLayer.Repositories
                                   && a.Fecha == fecha);
         }
 
+        public AsistenciaDiaria? ObtenerEntradaPorSyncUUID(Guid syncUUID)
+        {
+            return _context.AsistenciasDiarias.FirstOrDefault(a => a.SyncUUID == syncUUID);
+        }
+
+        public AsistenciaClase? ObtenerClasePorSyncUUID(Guid syncUUID)
+        {
+            return _context.AsistenciasClases.FirstOrDefault(a => a.SyncUUID == syncUUID);
+        }
+
+
         public List<AsistenciaDiaria> ObtenerEntradasPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha)
         {
             return _context.AsistenciasDiarias
@@ -64,6 +75,11 @@ namespace Asistencia_DataAccessLayer.Repositories
         public void RegistrarClase(AsistenciaClase asistencia)
         {
             _context.AsistenciasClases.Add(asistencia);
+        }
+
+        public void Descartar(RegistroAsistencia asistencia)
+        {
+            _context.Entry(asistencia).State = EntityState.Detached;
         }
 
         public void Guardar()

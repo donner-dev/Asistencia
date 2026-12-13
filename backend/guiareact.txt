@@ -1,0 +1,333 @@
+GUÍA REACT + API .NET DE ASISTENCIA
+
+OBJETIVO
+Esta guía explica cómo ejecutar el frontend React que está en la carpeta frontend, cómo conectarlo con la API .NET que está en backend y cómo verificar que ambos proyectos trabajan juntos.
+
+La idea importante es esta:
+- React no importa clases C#.
+- .NET no importa componentes JSX.
+- Ambos se comunican enviando HTTP y JSON.
+- El contrato común son las rutas, los nombres de los campos, los estados y los códigos HTTP.
+
+1. QUÉ HICE YO Y QUÉ TENÉS QUE HACER VOS
+
+Yo preparé el backend con endpoints, autenticación JWT y respuestas JSON.
+Yo preparé el frontend para usar VITE_API_URL, enviar Authorization Bearer y usar los endpoints batch de fase 7.
+Yo reemplacé la cola básica por IndexedDB y agregué estados de sincronización.
+
+Vos tenés que:
+1. Arrancar PostgreSQL y la API.
+2. Configurar la URL de la API para Vite.
+3. Iniciar React.
+4. Iniciar sesión con un usuario real del backend.
+5. Probar una acción y mirar la petición en DevTools.
+6. Probar el modo offline y la cola.
+
+2. CÓMO SE UNEN DOS PROYECTOS HECHOS EN LENGUAJES DISTINTOS
+
+El backend .NET escucha, por ejemplo, en:
+  http://localhost:5213
+
+El frontend Vite escucha, normalmente, en:
+  http://localhost:5173
+
+Cuando el usuario pulsa Ingresar, React hace:
+  POST http://localhost:5213/api/auth/login
+
+Cuando el usuario cambia una asistencia, React hace una petición JSON con:
+  Authorization: Bearer <token>
+
+La API valida el token, ejecuta reglas de negocio y responde JSON. React transforma esa respuesta en estado visual.
+
+No se agregan los proyectos como Project Reference de Visual Studio. La unión se hace por HTTP. Visual Studio puede abrir y ejecutar la solución .NET, pero el frontend se ejecuta con Node.js/npm.
+
+3. REQUISITOS
+
+Instalá:
+- Visual Studio 2026 con la carga de trabajo ASP.NET y desarrollo web.
+- .NET SDK 10.
+- Docker Desktop.
+- Node.js LTS, que incluye npm.
+
+Comprobá en PowerShell:
+  dotnet --version
+  node --version
+  npm --version
+  docker --version
+
+4. ARRANCAR TODO DESDE CERO
+
+Paso 1: base de datos
+Desde la raíz del repositorio:
+  docker compose -f .\backend\docker-compose.yml up -d postgres
+
+Esto inicia PostgreSQL. La API no puede guardar nada si este contenedor está detenido.
+
+Paso 2: secretos y migraciones
+Seguí la sección de User Secrets y migraciones de fase7guia.txt.
+Después aplicá:
+  dotnet ef database update --project .\backend\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj --startup-project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+
+
+
+Paso 3: API
+En Visual Studio:
+1. Abrí backend\Asistencia.slnx.
+2. Configurá Asistencia.Api como proyecto de inicio si Visual Studio no lo hizo.
+3. Elegí el perfil http.
+4. Presioná F5 o Ctrl+F5.
+
+También podés usar PowerShell:
+  dotnet run --launch-profile http --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Comprobá Swagger en:
+  http://localhost:5213/swagger
+
+Paso 4: frontend
+Abrí otra terminal:
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\frontend
+  npm ci
+  npm run dev
+
+Vite mostrará una dirección, normalmente:
+  http://localhost:5173
+
+5. CONFIGURAR VITE_API_URL
+
+El archivo frontend/src/services/api.js usa esta línea:
+  const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5213';
+
+Esto significa:
+- En desarrollo, si no configurás nada, usa http://localhost:5213.
+- Si la API está en otra dirección, creá frontend/.env.local con:
+  VITE_API_URL=http://localhost:5213
+- Si cambiás .env.local, reiniciá npm run dev.
+- No pongas secretos JWT en VITE_*. Las variables VITE_ quedan visibles en el navegador.
+
+El backend debe permitir el origen del frontend mediante CORS. En desarrollo ya permite http://localhost:5173. En producción hay que configurar el origen HTTPS exacto.
+
+6. PROBAR LA CONEXIÓN DESDE EL NAVEGADOR
+
+1. Abrí http://localhost:5173.
+2. Abrí DevTools con F12.
+3. Entrá en Network.
+4. Iniciá sesión con el usuario Seed del backend.
+5. Buscá la petición /api/auth/login.
+6. Revisá:
+   - Request URL: debe empezar con http://localhost:5213.
+   - Status: 200 si las credenciales son correctas.
+   - Response: debe tener usuarioId, nombre, apellido, email, rol y token.
+7. Después revisá una petición protegida. En Request Headers debe aparecer:
+   Authorization: Bearer <token>
+
+Errores frecuentes:
+- Failed to fetch: API detenida, URL incorrecta o CORS.
+- 401: falta el token o expiró.
+- 403: el rol no tiene permiso para esa ruta.
+- 404: ruta mal escrita.
+- 500: error del backend o de la base de datos.
+
+7. MAPEO ENTRE DTOs DEL BACKEND Y OBJETOS DE REACT
+
+El backend usa JSON con nombres camelCase. React debe leer estos nombres:
+
+AlumnoDto:
+  alumnoId, dni, nombre, apellido, fechaNacimiento, curso
+
+AsignacionMateriaDto:
+  id, curso, materiaId, materiaNombre, docenteId, docenteNombre, docenteApellido
+
+LoginResponseDto:
+  usuarioId, nombre, apellido, email, rol, token
+
+EntradaDiariaSyncDto:
+  operacionId, alumnoId, fecha, estado, horaIngreso, observacion, updatedAtUtc
+
+PlanillaClaseSyncDto:
+  operacionId, alumnoId, asignacionMateriaId, fecha, estado, observacion, updatedAtUtc
+
+SyncResultadoDto:
+  operacionId, resultado, mensaje, registroId, serverModificadoEn
+
+Fecha siempre significa YYYY-MM-DD. No se agrega anioLectivo: el año se obtiene con fecha.slice(0, 4).
+
+El frontend ya no debe inventar:
+- cursoId: para asignaciones se usa curso, que es el valor del DTO del backend.
+- modalidadTraslado: no está en el DTO de alumno ni en el alcance actual.
+- horario: no está en AsignacionMateriaDto.
+- ClaseSinDocente: no está permitido por la sincronización de asistencia de aula.
+
+8. DIFERENCIA ENTRE LAS DOS CAPAS DE ASISTENCIA
+
+Entrada diaria, del Preceptor/Admin:
+- Presente
+- Ausente
+- Tardanza
+- TardanzaJustificada
+- AusenteJustificado
+
+Planilla de aula, del Docente/Admin:
+- Presente
+- Ausente
+
+Retiro:
+- No es una opción de planilla docente.
+- Se registra con POST /api/asistencia/retiro.
+- Solo lo usan Admin y Preceptor.
+- El motivo es obligatorio.
+
+Marcar todos presentes:
+- Es una acción del Preceptor/Admin.
+- No es la misma función que pasar lista en el aula.
+- El endpoint es POST /api/asistencia/marcar-presentes.
+
+9. CÓMO FUNCIONA LA COLA OFFLINE
+
+IndexedDB es una base de datos local del navegador. Se usa porque una PWA debe conservar cambios aunque el navegador se cierre o no haya internet.
+
+Cada operación pendiente tiene:
+  {
+	operacionId,
+	entidad: 'EntradaDiaria' | 'AsistenciaClase' | 'Retiro',
+	claveUnica,
+	payload,
+	updatedAtUtc,
+	syncStatus: 'Pendiente' | 'EnProceso' | 'Error',
+	intentos,
+	ultimoError
+  }
+
+El flujo correcto es:
+1. El usuario cambia la fila.
+2. React actualiza la pantalla inmediatamente.
+3. React crea un UUID con crypto.randomUUID().
+4. React guarda payload y UUID en IndexedDB.
+5. Si hay internet, React envía el lote.
+6. Si no hay internet, conserva la operación.
+7. Cuando vuelve online, llama al sincronizador.
+
+La operación nunca se elimina solo porque fetch terminó. Se elimina únicamente después de una respuesta reconocida.
+
+10. CÓMO SE PROCESAN LOS RESULTADOS DE SYNC
+
+resultado aplicado:
+- La API guardó el cambio.
+- Borrar la operación de IndexedDB.
+
+resultado yaaplicado:
+- La API ya había guardado el mismo UUID.
+- Es una confirmación segura.
+- Borrar la operación de IndexedDB.
+
+resultado ignoradoservidormasnuevo:
+- El servidor tiene una versión más reciente.
+- No sobrescribir automáticamente.
+- Mantener la operación con syncStatus Error y mostrar serverModificadoEn.
+- Más adelante se puede ofrecer una pantalla para decidir qué versión conservar.
+
+resultado conflicto:
+- Dos versiones tienen el mismo timestamp o el UUID fue reutilizado con otro contenido.
+- Mantener la operación y mostrar el mensaje.
+
+resultado rechazado:
+- Hay un dato inválido, una entidad inexistente o una regla de permisos incumplida.
+- Mantener el error para revisión; no reintentar infinitamente sin corregir el payload.
+
+error de red o HTTP 500:
+- Mantener la operación.
+- Aumentar intentos.
+- Reintentar cuando vuelva online y al abrir la aplicación.
+
+11. INCONSISTENCIAS QUE SE CORRIGIERON
+
+Se corrigió el flujo que:
+- Enviaba operaciones individuales sin operacionId.
+- Usaba /entrada-diaria y /clase como si fueran la cola offline.
+- Enviaba anioLectivo, que no pertenece a los DTOs de sync.
+- Permitía Retirado, Tardanza y ClaseSinDocente en la planilla docente.
+- Guardaba el caché principal en localStorage.
+- Ofrecía usuarios demo que no existen en el backend.
+- Usaba modalidadTraslado y horarios no provistos por la API.
+
+También se agregaron métodos en api.js para:
+- getDocentes
+- getAsignaciones
+- getMisClases
+- getEntradasCurso
+- getPlanillaClase
+- marcarPresentes
+- registrarRetiro
+- syncEntradasDiarias
+- syncPlanillasClase
+
+El backend ahora devuelve nombre y DNI en las filas de planilla para que el Docente pueda renderizar alumnos reales sin mockData.
+
+12. QUÉ DATOS MOCK QUEDAN
+
+mockData.js ya no contiene alumnos, docentes, materias ni asistencias de ejemplo. Solo conserva constantes visuales de cursos y etiquetas de estados.
+
+Esto es correcto porque:
+- Los alumnos vienen de /api/alumnos para Admin/Preceptor.
+- Las materias vienen de /api/materias.
+- Los docentes y asignaciones vienen de la API para Admin.
+- Las clases del Docente vienen de /api/asistencia/mis-clases.
+- Las filas de aula vienen de /api/asistencia/planilla-clase/{asignacionMateriaId}.
+
+13. CÓMO REVISAR Y COMPILAR DESDE VISUAL STUDIO
+
+Visual Studio entiende el backend porque es una solución .NET. Para el frontend no hace falta agregarlo a Asistencia.slnx.
+
+Opción recomendada:
+1. Abrí la solución backend en Visual Studio.
+2. Iniciá la API con F5.
+3. Abrí una terminal integrada de Visual Studio: View > Terminal.
+4. Ejecutá:
+   cd frontend
+   npm ci
+   npm run lint
+   npm run build
+5. Para verlo:
+   npm run dev
+6. Abrí la URL que informa Vite.
+
+El build verifica que React pueda transformarse en archivos de producción. npm run lint revisa problemas de JavaScript/JSX. Ninguno reemplaza la prueba visual en el navegador.
+
+También podés abrir solamente la carpeta raíz en Visual Studio como folder. En ese caso VS Code/Visual Studio muestra JSX, pero la ejecución sigue siendo npm run dev.
+
+14. ¿YA SE PUEDE HACER UNA EVALUACIÓN INTEGRADA?
+
+Sí, para el camino principal:
+1. Docker PostgreSQL activo.
+2. Migraciones aplicadas.
+3. API iniciada en http://localhost:5213.
+4. React iniciado en http://localhost:5173.
+5. Login real.
+6. Carga de datos reales.
+7. Cambio online y verificación en Network/PostgreSQL.
+8. Activar Offline en DevTools.
+9. Cambiar una asistencia.
+10. Confirmar que queda en IndexedDB.
+11. Volver Online.
+12. Confirmar que el POST batch se ejecuta y que la operación desaparece solo con aplicado o yaaplicado.
+
+Hay dos límites actuales que conviene conocer:
+- La resolución visual de conflictos queda conservada como Error para una pantalla posterior.
+- El Service Worker todavía debe agregarse para cachear el shell de la PWA. IndexedDB ya conserva los cambios pendientes, que es la parte crítica de la sincronización.
+
+15. PRUEBA VISUAL RÁPIDA
+
+Para ver el frontend:
+  cd frontend
+  npm run dev
+
+Abrí la URL de Vite. Probá:
+- Login.
+- Vista Preceptor.
+- Marcar presente, ausente y tardanza.
+- Registrar retiro desde Preceptor.
+- Vista Docente y botones Presente/Ausente.
+- Vista Admin con alumnos, docentes, materias y asignaciones.
+- Reportes.
+
+Si una lista aparece vacía, mirá primero Network: la API debe devolver 200 y el token debe estar presente. No vuelvas a cargar datos mock para ocultar el problema; corregí la ruta, el permiso o el mapeo DTO.

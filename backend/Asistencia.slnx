@@ -6,6 +6,7 @@
     <Project Path="Asistencia_DataAccessLayer/Asistencia_DataAccessLayer.csproj" Id="793d94ba-6b13-4677-883f-be8b4316a5ff" />
   </Folder>
   <Folder Name="/docs/">
+    <File Path="fase 7.txt" />
     <File Path="fases.txt" />
     <File Path="resumen.txt" />
   </Folder>

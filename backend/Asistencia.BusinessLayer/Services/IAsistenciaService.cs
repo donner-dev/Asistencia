@@ -37,4 +37,13 @@ public interface IAsistenciaService
         int usuarioId);
 
     ResultadoServicio<List<ClaseDocenteDto>> ObtenerClasesDocente(int usuarioId);
+
+    ResultadoServicio<List<SyncResultadoDto>> SincronizarEntradasDiarias(
+        IReadOnlyCollection<EntradaDiariaSyncDto> lotes,
+        int usuarioId);
+
+    ResultadoServicio<List<SyncResultadoDto>> SincronizarPlanillasClase(
+        IReadOnlyCollection<PlanillaClaseSyncDto> lotes,
+        int usuarioId);
 }
+

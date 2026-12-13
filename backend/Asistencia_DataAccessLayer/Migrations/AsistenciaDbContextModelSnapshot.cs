@@ -122,11 +122,17 @@ namespace Asistencia_DataAccessLayer.Migrations
                     b.Property<string>("Observacion")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("SyncUUID")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AsignacionMateriaId");
 
                     b.HasIndex("CargadoPorUsuarioId");
+
+                    b.HasIndex("SyncUUID")
+                        .IsUnique();
 
                     b.HasIndex("AlumnoId", "Fecha", "AsignacionMateriaId")
                         .IsUnique();
@@ -172,12 +178,18 @@ namespace Asistencia_DataAccessLayer.Migrations
                     b.Property<string>("Observacion")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("SyncUUID")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("Tardanza")
                         .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CargadoPorUsuarioId");
+
+                    b.HasIndex("SyncUUID")
+                        .IsUnique();
 
                     b.HasIndex("AlumnoId", "Fecha")
                         .IsUnique();

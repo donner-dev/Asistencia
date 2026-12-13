@@ -31,8 +31,12 @@ namespace Asistencia_DataAccessLayer.Data {
 
      
        modelBuilder.Entity<AsistenciaDiaria>().HasIndex(a => new {a.AlumnoId, a.Fecha}).IsUnique();
-      //eehh está rarito este, revisalo
+      modelBuilder.Entity<AsistenciaDiaria>().HasIndex(a => a.SyncUUID).IsUnique();
       modelBuilder.Entity<AsistenciaClase>().HasIndex(a => new { a.AlumnoId, a.Fecha, a.AsignacionMateriaId }).IsUnique();
+      modelBuilder.Entity<AsistenciaClase>().HasIndex(a => a.SyncUUID).IsUnique();
+
+      //eehh está rarito este, revisalo
+
 
       modelBuilder.Entity<AsignacionMateria>().HasIndex(a => new { a.Curso, a.MateriaId, a.DocenteId }).IsUnique();
       modelBuilder.Entity<Alumno>().HasIndex(a => a.Dni).IsUnique(); //pq no puede haber un alumno con mismo dni

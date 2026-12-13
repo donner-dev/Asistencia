@@ -32,14 +32,39 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 
+string[] frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+if (builder.Environment.IsDevelopment())
+{
+    frontendOrigins = frontendOrigins.Append("http://localhost:5173").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+}
+
+if (frontendOrigins.Length == 0)
+{
+    throw new InvalidOperationException("Configure Cors:AllowedOrigins con el origen HTTPS del frontend.");
+}
+
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
+    policy.WithOrigins(frontendOrigins).AllowAnyHeader().AllowAnyMethod()));
+
 builder.Services.AddOpenApi(options => {
   options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
 });  //para el coso de Auth
 
 
 // coso base de datos
+var connectionString = builder.Configuration.GetConnectionString("Asistencia");
+var dbPassword = builder.Configuration["DB_PASSWORD"];
+if (!string.IsNullOrWhiteSpace(dbPassword))
+{
+    var connectionBuilder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
+    {
+        Password = dbPassword
+    };
+    connectionString = connectionBuilder.ConnectionString;
+}
+
 builder.Services.AddDbContext<AsistenciaDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Asistencia"))
+    options.UseNpgsql(connectionString)
     );
 
 
@@ -144,6 +169,7 @@ if (app.Environment.IsDevelopment()) {
 
 app.UseHttpsRedirection();
 
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 

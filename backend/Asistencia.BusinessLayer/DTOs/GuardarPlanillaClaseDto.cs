@@ -12,6 +12,9 @@ public sealed class GuardarPlanillaClaseDto
 public sealed class FilaPlanillaClaseDto
 {
     public int AlumnoId { get; set; }
+    public int Dni { get; set; }
+    public string Nombre { get; set; } = string.Empty;
+    public string Apellido { get; set; } = string.Empty;
     public EstadoAsistencia Estado { get; set; }
     public string? Observacion { get; set; }
     public string? Inconsistencia { get; set; }

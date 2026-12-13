@@ -11,6 +11,10 @@ namespace Asistencia_DataAccessLayer.Repositories
         //anti-duplicados en asistencia de clase
         AsistenciaClase? ObtenerClasePorAlumnoMateriaYFecha(int alumnoId, int asignacionMateriaId, DateOnly fecha);
 
+        AsistenciaDiaria? ObtenerEntradaPorSyncUUID(Guid syncUUID);
+        AsistenciaClase? ObtenerClasePorSyncUUID(Guid syncUUID);
+
+
         List<AsistenciaDiaria> ObtenerEntradasPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha);
 
         List<AsistenciaClase> ObtenerClasesPorAsignacionYFecha(int asignacionMateriaId, DateOnly fecha);
@@ -22,8 +26,9 @@ namespace Asistencia_DataAccessLayer.Repositories
         // Registrar nuevos
         void RegistrarEntrada(AsistenciaDiaria asistencia);
         void RegistrarClase(AsistenciaClase asistencia);
-        
- 
+        void Descartar(RegistroAsistencia asistencia);
+
+
         void Guardar();       // Guardar cambios
   }
 }
