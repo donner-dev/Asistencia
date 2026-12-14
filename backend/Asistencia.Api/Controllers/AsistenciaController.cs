@@ -55,7 +55,7 @@ public class AsistenciaController : ApiControllerBase
             resultado.Dato);
     }
 
-    [Authorize(Roles = "Admin,Preceptor")]
+    [Authorize(Roles = "Preceptor")]
     [HttpPost("retiro")]
     public IActionResult RegistrarRetiro([FromBody] RegistrarRetiroDto dto)
     {

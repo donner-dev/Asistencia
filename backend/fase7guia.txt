@@ -1,5 +1,7 @@
 			FASE 7 - GUÍA SIMPLE PARA CONFIGURAR Y PROBAR
 
+OBSOLETA PARA LA CONFIGURACIÓN LOCAL ACTUAL: seguir `guiareact2.txt`. Esta guía es histórica; no ejecutar sus instrucciones de PostgreSQL en Docker ni usar appdb.
+
 OBJETIVO EN UNA FRASE
 La fase 7 permite que React guarde cambios cuando no hay internet y los envíe después sin crear duplicados.
 

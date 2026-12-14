@@ -101,7 +101,7 @@ namespace Asistencia_BusinessLayer.Services {
     }
 
     public ResultadoServicio<DocenteDto> ObtenerPorId(int id) {
-      Docente? docente = _docenteRepository.ObtenerPorIdConUsuario(id);
+      Docente? docente = _docenteRepository.ObtenerPorIdConUsuarioId(id);
 
       if (docente == null || docente.Activo == false) {
         return ResultadoServicio<DocenteDto>.Fallido(
@@ -115,7 +115,7 @@ namespace Asistencia_BusinessLayer.Services {
 
     //U
     public ResultadoServicio<DocenteDto> Actualizar(int id, DocenteGuardarDTO dto) {
-      Docente? docente = _docenteRepository.ObtenerPorIdConUsuario(id);
+      Docente? docente = _docenteRepository.ObtenerPorIdConUsuarioId(id);
 
       if (docente == null || docente.Activo == false) {
         return ResultadoServicio<DocenteDto>.Fallido(
@@ -165,7 +165,7 @@ namespace Asistencia_BusinessLayer.Services {
     //D
     // Baja lógica
     public ResultadoServicio<DocenteDto> Eliminar(int id) {
-      Docente? docente = _docenteRepository.ObtenerPorIdConUsuario(id);
+      Docente? docente = _docenteRepository.ObtenerPorIdConUsuarioId(id);
 
       if (docente == null || docente.Activo == false) {
         return ResultadoServicio<DocenteDto>.Fallido(

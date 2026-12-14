@@ -95,14 +95,29 @@ public sealed class AsistenciaService : IAsistenciaService
         if (entrada is null)
             return Fallido<AsistenciaResponseDto>(TipoResultado.Invalido, "El alumno debe tener una entrada registrada antes de retirarse.");
 
+        string motivo = dto.Motivo.Trim();
+        if (entrada.HoraRetiro is not null)
+        {
+            if (entrada.HoraRetiro == dto.HoraRetiro
+                && string.Equals(entrada.MotivoRetiro, motivo, StringComparison.Ordinal))
+            {
+                return ResultadoServicio<AsistenciaResponseDto>.Correcto(new AsistenciaResponseDto
+                {
+                    Id = entrada.Id,
+                    NombreAlumno = $"{alumno.Nombre} {alumno.Apellido}",
+                    EstadoFinal = "Retirado",
+                    Mensaje = "El retiro ya estaba registrado."
+                });
+            }
+
+            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "El retiro ya fue registrado con otros datos.");
+        }
+
         if (entrada.Estado is not (EstadoAsistencia.Presente or EstadoAsistencia.Tardanza or EstadoAsistencia.TardanzaJustificada))
             return Fallido<AsistenciaResponseDto>(TipoResultado.Invalido, "Solo puede retirarse un alumno que estuvo presente ese día.");
 
-        if (entrada.HoraRetiro is not null)
-            return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "El retiro ya fue registrado.");
-
         entrada.HoraRetiro = dto.HoraRetiro;
-        entrada.MotivoRetiro = dto.Motivo.Trim();
+        entrada.MotivoRetiro = motivo;
         entrada.ModificadoEn = _reloj.AhoraUtc();
 
         try
@@ -114,8 +129,13 @@ public sealed class AsistenciaService : IAsistenciaService
             return Fallido<AsistenciaResponseDto>(TipoResultado.Conflicto, "El retiro no pudo guardarse por un conflicto concurrente.");
         }
 
-        return ResultadoServicio<AsistenciaResponseDto>.Correcto(
-            Respuesta(entrada.Id, alumno, entrada.Estado, "Retiro registrado correctamente."));
+        return ResultadoServicio<AsistenciaResponseDto>.Correcto(new AsistenciaResponseDto
+        {
+            Id = entrada.Id,
+            NombreAlumno = $"{alumno.Nombre} {alumno.Apellido}",
+            EstadoFinal = "Retirado",
+            Mensaje = "Retiro registrado correctamente."
+        });
     }
 
     public ResultadoServicio<AsistenciaResponseDto> RegistrarAsistenciaClase(

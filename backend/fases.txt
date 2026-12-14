@@ -1,9 +1,8 @@
-Fases 
-
-FASE ACTUAL : FASE 5
+Fases BACKEND
 
 
-Fase 0: preparación. Repositorio en GitHub, .gitignore (con dotnet new gitignore) y docker-compose.yml con PostgreSQL. Listo cuando: hacés git push sin errores y docker compose up -d deja PostgreSQL corriendo.
+
+Fase 0: preparación. Repositorio en GitHub, .gitignore y PostgreSQL local. La configuración de ejecución vigente usa docker-compose.yml solo para la API; no crea un contenedor PostgreSQL. Listo cuando la base local está disponible y la API Docker puede conectarse a ella.
 
 Fase 1: cimientos de datos. Los 3 enums, los modelos y RegistroAsistencia; el AsistenciaDbContext con los DbSet, los índices únicos y HasData para los 6 cursos y las materias; la cadena de conexión en appsettings.Development.json, AddDbContext con UseNpgsql en Program.cs, y la primera migración con --project y --startup-project. 
 Listo cuando: las tablas y los índices únicos aparecen en la base (verificalo con DBeaver o pgAdmin).

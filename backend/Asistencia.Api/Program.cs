@@ -158,16 +158,12 @@ UsuariosIniciales.Crear(app.Services, app.Configuration);
 
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment()) {
-  app.MapOpenApi();
+app.MapOpenApi();
 
-  app.UseSwaggerUI(options =>
-  {
-    options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
-  });
-}
-
-app.UseHttpsRedirection();
+app.UseSwaggerUI(options =>
+{
+  options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
+});
 
 app.UseCors("Frontend");
 app.UseAuthentication();
