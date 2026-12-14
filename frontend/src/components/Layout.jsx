@@ -4,17 +4,21 @@ import {
   ClipboardCheck,
   GraduationCap,
   LogOut,
+  Moon,
   RefreshCw,
   Settings,
+  Sun,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
+import { useTheme } from '../context/ThemeContext';
 
 export function Layout({ activeView, onChangeView, children }) {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const {
     isOnline,
     simulatedOffline,
@@ -161,6 +165,17 @@ export function Layout({ activeView, onChangeView, children }) {
               title="Permite probar cómo funciona la app cuando se corta internet"
             >
               {simulatedOffline ? 'Volver a conectar' : 'Probar sin internet'}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              {theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
             </button>
             </div>
           </div>

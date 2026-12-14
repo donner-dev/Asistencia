@@ -1,10 +1,12 @@
-import { Eye, EyeOff, GraduationCap, LogIn } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, LogIn, Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { api } from '../services/api';
 
 export function LoginPage() {
   const { loginWithBackend } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,19 +34,30 @@ export function LoginPage() {
   return (
     <div className="login-page">
       <div className="login-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div className="brand-icon" style={{ width: 48, height: 48 }}>
-            <GraduationCap size={28} />
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.35rem' }}>Asistencia Escolar</h1>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              Colegio Secundario La Palmira
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 18 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="brand-icon" style={{ width: 48, height: 48 }}>
+              <GraduationCap size={28} />
+            </div>
+            <div>
+              <h1 style={{ margin: 0, fontSize: '1.35rem' }}>Asistencia Escolar</h1>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                Colegio Secundario La Palmira
+              </div>
             </div>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginTop: 0 }}>
-          Ingresá con un usuario creado por el backend.
+          Ingresá con tu correo y contraseña institucional para tomar asistencia o ver reportes.
         </p>
         <form onSubmit={handleSubmit}>
           <div className="field">
@@ -53,6 +66,7 @@ export function LoginPage() {
               id="email"
               type="email"
               className="input"
+              placeholder="correo@lapalmira.edu.ar"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

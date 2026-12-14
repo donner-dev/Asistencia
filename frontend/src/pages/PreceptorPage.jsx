@@ -165,19 +165,12 @@ export function PreceptorPage() {
       <HelpBanner text="Paso 1: Elegí un curso. Paso 2: Tocá 'Marcar todos Presentes' y luego ajustá solo los ausentes o quienes llegaron tarde." />
 
       {esRetroactiva && (
-        <div
-          className="card"
-          style={{
-            marginBottom: 18,
-            borderColor: '#f59e0b',
-            background: '#fffbeb',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#92400e' }}>
+        <div className="card retro-card">
+          <div className="retro-card-title">
             <AlertTriangle size={18} />
             Carga retroactiva (fecha anterior a hoy)
           </div>
-          <p style={{ margin: '4px 0 10px', fontSize: '0.88rem', color: '#78350f' }}>
+          <p className="retro-card-text">
             Por auditoría, es obligatorio escribir el motivo antes de guardar asistencias de días pasados.
           </p>
           <input
