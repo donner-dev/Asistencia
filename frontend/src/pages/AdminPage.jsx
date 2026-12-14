@@ -11,7 +11,6 @@ const EMPTY_ALUMNO = {
   apellido: '',
   fechaNacimiento: '2012-01-01',
   curso: 1,
-  modalidadTraslado: 'Caminando',
 };
 
 export function AdminPage() {
@@ -39,10 +38,9 @@ export function AdminPage() {
   const [nuevoDocente, setNuevoDocente] = useState({ nombre: '', apellido: '', email: '' });
   // Form Asignación
   const [nuevaAsig, setNuevaAsig] = useState({
-    cursoId: 1,
+    curso: 1,
     materiaId: 1,
     docenteId: docentes[0]?.id || 1,
-    horario: '13:15 - 14:35',
   });
 
   const alumnosFiltrados = useMemo(() => {
@@ -84,13 +82,12 @@ export function AdminPage() {
     setNuevoDocente({ nombre: '', apellido: '', email: '' });
   };
 
-  const handleAddAsignacion = (e) => {
+  const handleAddAsignacion = async (e) => {
     e.preventDefault();
-    const res = agregarAsignacion({
-      cursoId: Number(nuevaAsig.cursoId),
+    const res = await agregarAsignacion({
+      curso: Number(nuevaAsig.curso),
       materiaId: Number(nuevaAsig.materiaId),
       docenteId: Number(nuevaAsig.docenteId),
-      horario: nuevaAsig.horario.trim() || '13:15 - 14:35',
     });
     if (!res.ok) showToast(res.error, 'warn');
   };
@@ -197,7 +194,6 @@ export function AdminPage() {
                   <th>DNI</th>
                   <th>Apellido y Nombre</th>
                   <th>Curso</th>
-                  <th>Traslado</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
@@ -211,7 +207,6 @@ export function AdminPage() {
                       </strong>
                     </td>
                     <td>{al.curso}° Año</td>
-                    <td>{al.modalidadTraslado}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
@@ -323,8 +318,8 @@ export function AdminPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <select
                   className="select"
-                  value={nuevaAsig.cursoId}
-                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, cursoId: e.target.value })}
+                  value={nuevaAsig.curso}
+                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, curso: e.target.value })}
                 >
                   {CURSOS.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -358,13 +353,6 @@ export function AdminPage() {
                       </option>
                     ))}
                 </select>
-                <input
-                  className="input"
-                  style={{ maxWidth: 140 }}
-                  placeholder="13:15 - 14:35"
-                  value={nuevaAsig.horario}
-                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, horario: e.target.value })}
-                />
                 <button type="submit" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
                   Asignar
                 </button>
@@ -378,7 +366,6 @@ export function AdminPage() {
                     <th>Curso</th>
                     <th>Materia</th>
                     <th>Docente</th>
-                    <th>Horario</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -387,10 +374,9 @@ export function AdminPage() {
                     const mat = materias.find((m) => m.id === asig.materiaId);
                     return (
                       <tr key={asig.id}>
-                        <td>{asig.cursoId}° Año</td>
+                        <td>{asig.curso}° Año</td>
                         <td>{mat?.nombre}</td>
                         <td>{doc ? `${doc.apellido}, ${doc.nombre}` : '—'}</td>
-                        <td style={{ fontSize: '0.84rem' }}>{asig.horario}</td>
                       </tr>
                     );
                   })}
@@ -474,20 +460,6 @@ export function AdminPage() {
                         {c.nombre}
                       </option>
                     ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Modalidad de traslado</label>
-                  <select
-                    className="select"
-                    value={alumnoModal.modalidadTraslado}
-                    onChange={(e) =>
-                      setAlumnoModal({ ...alumnoModal, modalidadTraslado: e.target.value })
-                    }
-                  >
-                    <option value="Caminando">Caminando</option>
-                    <option value="Combi">Combi</option>
-                    <option value="Particular">Particular</option>
                   </select>
                 </div>
               </div>

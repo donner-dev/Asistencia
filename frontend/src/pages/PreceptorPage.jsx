@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   ArrowLeft,
-  Bus,
   Calendar,
   CheckCheck,
   Search,
@@ -17,26 +16,21 @@ import { CURSOS, getTodayStr } from '../data/mockData';
 export function PreceptorPage() {
   const {
     alumnos,
-    docentes,
-    materias,
-    asignaciones,
     asistenciasDiarias,
     inconsistencias,
     registrarEntrada,
+    registrarRetiro,
     marcarCursoPresente,
     resolverInconsistencia,
-    marcarClaseSinDocente,
-    asignarSuplenteTemporal,
     showToast,
   } = useAppData();
 
   const hoy = getTodayStr();
-  const [tab, setTab] = useState('cursos'); // 'cursos' | 'inconsistencias' | 'clases'
+  const [tab, setTab] = useState('cursos');
   const [cursoActivo, setCursoActivo] = useState(null);
   const [fecha, setFecha] = useState(hoy);
   const [obsRetroactiva, setObsRetroactiva] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [suplenteInput, setSuplenteInput] = useState({});
 
   // Modal para Retiro con motivo obligatorio
   const [retiroModal, setRetiroModal] = useState(null);
@@ -90,13 +84,11 @@ export function PreceptorPage() {
   const confirmarRetiro = async (e) => {
     e.preventDefault();
     if (!motivoRetiro.trim()) return;
-    const res = await registrarEntrada({
+    const res = await registrarRetiro({
       alumnoId: retiroModal.alumnoId,
       fecha,
-      estado: 'Retirado',
-      observacion: esRetroactiva
-        ? `${obsRetroactiva} · Retiro: ${motivoRetiro.trim()}`
-        : motivoRetiro.trim(),
+      horaRetiro: new Date().toTimeString().slice(0, 8),
+      motivo: motivoRetiro.trim(),
     });
     if (res.ok) {
       showToast(`Retiro registrado para ${retiroModal.nombre} ${retiroModal.apellido}.`);
@@ -202,98 +194,9 @@ export function PreceptorPage() {
           Panel de Inconsistencias{' '}
           {inconsistencias.length > 0 ? `(${inconsistencias.length})` : ''}
         </button>
-        <button
-          type="button"
-          className={`tab-btn ${tab === 'clases' ? 'active' : ''}`}
-          onClick={() => {
-            setTab('clases');
-            setCursoActivo(null);
-          }}
-        >
-          Clases de hoy (Suplentes / Sin docente)
-        </button>
       </div>
 
-      {tab === 'clases' ? (
-        <div className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
-            Cobertura de clases ({fecha})
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: 0 }}>
-            Si un docente no asistió hoy, podés asignar un suplente temporal o marcar la hora como Clase sin Docente.
-          </p>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Curso</th>
-                  <th>Materia</th>
-                  <th>Docente titular</th>
-                  <th>Horario</th>
-                  <th>Suplente / Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {asignaciones.map((asig) => {
-                  const doc = docentes.find((d) => d.id === asig.docenteId);
-                  const mat = materias.find((m) => m.id === asig.materiaId);
-                  return (
-                    <tr key={asig.id}>
-                      <td><strong>{asig.cursoId}° Año</strong></td>
-                      <td>{mat?.nombre || 'Materia'}</td>
-                      <td>
-                        {doc ? `${doc.apellido}, ${doc.nombre}` : '—'}
-                        {asig.suplenteTemporal && (
-                          <div style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 700 }}>
-                            Suplente hoy: {asig.suplenteTemporal}
-                          </div>
-                        )}
-                      </td>
-                      <td>{asig.horario}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                          <input
-                            type="text"
-                            className="input"
-                            style={{ width: 170, padding: '6px 10px', fontSize: '0.84rem' }}
-                            placeholder="Nombre suplente..."
-                            value={suplenteInput[asig.id] || ''}
-                            onChange={(e) =>
-                              setSuplenteInput((prev) => ({ ...prev, [asig.id]: e.target.value }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                              const nombre = (suplenteInput[asig.id] || '').trim();
-                              if (!nombre) {
-                                showToast('Escribí el nombre del suplente.', 'warn');
-                                return;
-                              }
-                              asignarSuplenteTemporal(asig.id, nombre);
-                              setSuplenteInput((prev) => ({ ...prev, [asig.id]: '' }));
-                            }}
-                          >
-                            Asignar suplente
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => marcarClaseSinDocente(asig.id, fecha)}
-                          >
-                            Clase sin docente
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : tab === 'inconsistencias' ? (
+      {tab === 'inconsistencias' ? (
         <div className="card">
           <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
             Alertas: Alumnos que entraron al colegio pero faltaron al aula
@@ -352,7 +255,6 @@ export function PreceptorPage() {
           {CURSOS.map((curso) => {
             const lista = alumnosPorCurso[curso.id] || [];
             const registrados = lista.filter((a) => getEstadoAlumno(a.alumnoId) !== null).length;
-            const enCombi = lista.filter((a) => a.modalidadTraslado === 'Combi').length;
             const completo = lista.length > 0 && registrados === lista.length;
 
             return (
@@ -373,7 +275,7 @@ export function PreceptorPage() {
                 </div>
 
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                  {lista.length} alumnos activos · {enCombi} en combi
+                  {lista.length} alumnos activos
                 </div>
 
                 <div
@@ -450,7 +352,6 @@ export function PreceptorPage() {
                 <tr>
                   <th>Alumno</th>
                   <th>DNI</th>
-                  <th>Traslado</th>
                   <th>Estado ({fecha})</th>
                   <th>Marcar excepción</th>
                 </tr>
@@ -466,17 +367,6 @@ export function PreceptorPage() {
                         </strong>
                       </td>
                       <td>{al.dni}</td>
-                      <td>
-                        {al.modalidadTraslado === 'Combi' ? (
-                          <span className="badge badge-TardanzaJustificada">
-                            <Bus size={13} /> Combi
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
-                            {al.modalidadTraslado}
-                          </span>
-                        )}
-                      </td>
                       <td>
                         <StatusBadge estado={estado} />
                       </td>
@@ -500,11 +390,7 @@ export function PreceptorPage() {
                             type="button"
                             className="btn btn-warn btn-sm"
                             onClick={() => handleMarcarEstado(al, 'Tardanza')}
-                            title={
-                              al.modalidadTraslado === 'Combi'
-                                ? 'Se justificará automáticamente por viajar en combi'
-                                : 'Marcar llegada tarde'
-                            }
+                            title="Marcar llegada tarde"
                           >
                             Tardanza
                           </button>

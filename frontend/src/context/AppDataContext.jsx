@@ -1,567 +1,286 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  INITIAL_ALUMNOS,
-  INITIAL_ASIGNACIONES,
-  INITIAL_DOCENTES,
-  INITIAL_MATERIAS,
-  buildInitialAsistencias,
-  buildInitialAsistenciasClase,
-  getTodayStr,
-} from '../data/mockData';
 import { api } from '../services/api';
-import { addPendingSync, getPendingSync, removePendingSync } from '../services/offlineDb';
+import {
+  addPendingSync,
+  getPendingSync,
+  loadCache,
+  removePendingSync,
+  saveCache,
+  updatePendingSync,
+} from '../services/offlineDb';
 import { useAuth } from './AuthContext';
 
 const AppDataContext = createContext(null);
-const CACHE_KEY = 'lapalmira_local_data_v1';
+const newOperationId = () => crypto.randomUUID();
+const nowUtc = () => new Date().toISOString();
+
+function normalizeAlumno(value) {
+  return {
+    alumnoId: value.alumnoId ?? value.AlumnoId,
+    dni: value.dni ?? value.Dni,
+    nombre: value.nombre ?? value.Nombre,
+    apellido: value.apellido ?? value.Apellido,
+    fechaNacimiento: value.fechaNacimiento ?? value.FechaNacimiento,
+    curso: value.curso ?? value.Curso,
+    activo: value.activo ?? value.Activo ?? true,
+  };
+}
+
+function normalizeAsignacion(value) {
+  return {
+    id: value.id ?? value.Id ?? value.asignacionMateriaId ?? value.AsignacionMateriaId,
+    asignacionMateriaId: value.asignacionMateriaId ?? value.AsignacionMateriaId ?? value.id ?? value.Id,
+    curso: value.curso ?? value.Curso,
+    materiaId: value.materiaId ?? value.MateriaId,
+    docenteId: value.docenteId ?? value.DocenteId,
+    materiaNombre: value.materiaNombre ?? value.MateriaNombre,
+    docenteNombre: value.docenteNombre ?? value.DocenteNombre,
+    docenteApellido: value.docenteApellido ?? value.DocenteApellido,
+  };
+}
+
+function normalizeAsistencia(value, fecha) {
+  return {
+    id: value.id ?? value.Id ?? `${value.alumnoId}-${fecha}`,
+    alumnoId: value.alumnoId ?? value.AlumnoId,
+    fecha,
+    estado: value.estado ?? value.Estado ?? 'Pendiente',
+    horaIngreso: value.horaIngreso ?? value.HoraIngreso ?? null,
+    horaRetiro: value.horaRetiro ?? value.HoraRetiro ?? null,
+    motivoRetiro: value.motivoRetiro ?? value.MotivoRetiro ?? null,
+    observacion: value.observacion ?? value.Observacion ?? '',
+    cargadoPor: value.cargadoPor ?? '',
+  };
+}
+
+function normalizePlanilla(value, asignacionMateriaId, fecha) {
+  return {
+    id: `clase-${asignacionMateriaId}-${value.alumnoId}-${fecha}`,
+    alumnoId: value.alumnoId ?? value.AlumnoId,
+    asignacionMateriaId,
+    fecha,
+    estado: value.estado ?? value.Estado ?? 'Ausente',
+    observacion: value.observacion ?? value.Observacion ?? '',
+    inconsistencia: value.inconsistencia ?? value.Inconsistencia ?? null,
+  };
+}
+
+function isRetryableStatus(status) {
+  return status === 'Pendiente' || status === 'Error';
+}
 
 export function AppDataProvider({ children }) {
   const { user } = useAuth();
-
-  const [alumnos, setAlumnos] = useState(() => {
-    try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      return cached ? JSON.parse(cached).alumnos || INITIAL_ALUMNOS : INITIAL_ALUMNOS;
-    } catch {
-      return INITIAL_ALUMNOS;
-    }
-  });
-
-  const [docentes, setDocentes] = useState(() => {
-    try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      return cached ? JSON.parse(cached).docentes || INITIAL_DOCENTES : INITIAL_DOCENTES;
-    } catch {
-      return INITIAL_DOCENTES;
-    }
-  });
-
-  const [materias, setMaterias] = useState(INITIAL_MATERIAS);
-
-  const [asignaciones, setAsignaciones] = useState(() => {
-    try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      return cached ? JSON.parse(cached).asignaciones || INITIAL_ASIGNACIONES : INITIAL_ASIGNACIONES;
-    } catch {
-      return INITIAL_ASIGNACIONES;
-    }
-  });
-
-  const [asistenciasDiarias, setAsistenciasDiarias] = useState(() => {
-    try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      return cached
-        ? JSON.parse(cached).asistenciasDiarias || buildInitialAsistencias()
-        : buildInitialAsistencias();
-    } catch {
-      return buildInitialAsistencias();
-    }
-  });
-
-  const [asistenciasClase, setAsistenciasClase] = useState(() => {
-    try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      return cached
-        ? JSON.parse(cached).asistenciasClase || buildInitialAsistenciasClase()
-        : buildInitialAsistenciasClase();
-    } catch {
-      return buildInitialAsistenciasClase();
-    }
-  });
-
-  const [browserOnline, setBrowserOnline] = useState(navigator.onLine);
+  const [alumnos, setAlumnos] = useState([]);
+  const [docentes, setDocentes] = useState([]);
+  const [materias, setMaterias] = useState([]);
+  const [asignaciones, setAsignaciones] = useState([]);
+  const [asistenciasDiarias, setAsistenciasDiarias] = useState([]);
+  const [asistenciasClase, setAsistenciasClase] = useState([]);
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
-  const isOnline = browserOnline && !simulatedOffline;
-
   const [pendingCount, setPendingCount] = useState(0);
   const [toast, setToast] = useState(null);
+  const isOnline = browserOnline && !simulatedOffline;
 
   const showToast = (message, type = 'info') => {
     setToast({ message, type, id: Date.now() });
-    setTimeout(() => {
-      setToast((prev) => (prev && Date.now() - prev.id >= 3400 ? null : prev));
-    }, 3600);
+    window.setTimeout(() => setToast(null), 3600);
   };
-
-  // Persistir en localStorage para que no se pierda nada al recargar
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        CACHE_KEY,
-        JSON.stringify({
-          alumnos,
-          docentes,
-          asignaciones,
-          asistenciasDiarias,
-          asistenciasClase,
-        })
-      );
-    } catch {
-      // Ignorar errores de cuota
-    }
-  }, [alumnos, docentes, asignaciones, asistenciasDiarias, asistenciasClase]);
 
   const refreshPendingCount = async () => {
-    try {
-      const items = await getPendingSync();
-      setPendingCount(items.length);
-    } catch {
-      setPendingCount(0);
-    }
+    const items = await getPendingSync();
+    setPendingCount(items.filter((item) => item.syncStatus !== 'Sincronizada').length);
   };
 
   useEffect(() => {
-    refreshPendingCount();
+    loadCache()
+      .then((cache) => {
+        if (!cache) return;
+        setAlumnos(cache.alumnos || []);
+        setDocentes(cache.docentes || []);
+        setMaterias(cache.materias || []);
+        setAsignaciones(cache.asignaciones || []);
+        setAsistenciasDiarias(cache.asistenciasDiarias || []);
+        setAsistenciasClase(cache.asistenciasClase || []);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    saveCache({ alumnos, docentes, materias, asignaciones, asistenciasDiarias, asistenciasClase }).catch(() => undefined);
+  }, [alumnos, docentes, materias, asignaciones, asistenciasDiarias, asistenciasClase]);
+
+  useEffect(() => {
     const onOnline = () => setBrowserOnline(true);
     const onOffline = () => setBrowserOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    refreshPendingCount().catch(() => undefined);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
   }, []);
 
-  // Si está conectado con backend real, traer alumnos y materias reales
   useEffect(() => {
-    if (!user || user.isDemo || !isOnline) return;
-    api
-      .getAlumnos(user.token)
-      .then((lista) => {
-        if (Array.isArray(lista) && lista.length > 0) {
-          setAlumnos(
-            lista.map((a) => ({
-              ...a,
-              modalidadTraslado: a.modalidadTraslado || 'Caminando',
-              activo: a.activo ?? true,
-            }))
-          );
-        }
-      })
-      .catch(() => {
-        // Si el backend no responde, mantenemos caché local
-      });
+    if (!user || !isOnline) return;
+    const loadBackendData = async () => {
+      try {
+        const materiasResponse = await api.getMaterias(user.token);
+        setMaterias(materiasResponse.map((item) => ({ id: item.id, nombre: item.nombre })));
 
-    api
-      .getMaterias(user.token)
-      .then((lista) => {
-        if (Array.isArray(lista) && lista.length > 0) {
-          setMaterias(lista);
+        if (user.rol === 'Admin' || user.rol === 'Preceptor') {
+          const alumnosResponse = await api.getAlumnos(user.token);
+          setAlumnos(alumnosResponse.map(normalizeAlumno));
         }
-      })
-      .catch(() => {});
+        if (user.rol === 'Admin') {
+          const [docentesResponse, asignacionesResponse] = await Promise.all([
+            api.getDocentes(user.token),
+            api.getAsignaciones(user.token),
+          ]);
+          setDocentes(docentesResponse.map((item) => ({ ...item, id: item.id, activo: item.activo ?? true })));
+          setAsignaciones(asignacionesResponse.map(normalizeAsignacion));
+        }
+        if (user.rol === 'Docente') {
+          const clases = await api.getMisClases(user.token);
+          setAsignaciones(clases.map(normalizeAsignacion));
+          const fecha = new Date().toISOString().slice(0, 10);
+          const planillas = await Promise.all(clases.map((clase) => api.getPlanillaClase(user.token, clase.asignacionMateriaId, fecha)));
+          const rows = planillas.flatMap((planilla, index) => (planilla.filas || []).map((row) => normalizePlanilla(row, clases[index].asignacionMateriaId, fecha)));
+          setAsistenciasClase(rows);
+          setAlumnos(planillas.flatMap((planilla) => (planilla.filas || []).map(normalizeAlumno)).filter((item, index, list) => list.findIndex((other) => other.alumnoId === item.alumnoId) === index));
+        }
+      } catch (error) {
+        showToast(`No se pudieron cargar los datos del backend: ${error.message}`, 'warn');
+      }
+    };
+    loadBackendData();
   }, [user, isOnline]);
 
-  // Sincronización automática cuando vuelve la conexión
   const syncPending = async () => {
-    const items = await getPendingSync();
-    if (items.length === 0) {
-      showToast('Todo está sincronizado.');
-      return;
-    }
+    if (!user || !isOnline) return;
+    const pending = (await getPendingSync()).filter((item) => isRetryableStatus(item.syncStatus));
+    const daily = pending.filter((item) => item.entidad === 'EntradaDiaria');
+    const classes = pending.filter((item) => item.entidad === 'AsistenciaClase');
+    const withdrawals = pending.filter((item) => item.entidad === 'Retiro');
 
-    if (!isOnline) {
-      showToast('Seguís sin conexión. Los datos siguen seguros localmente.', 'warn');
-      return;
-    }
-
-    if (!user || user.isDemo) {
-      // En modo demo simulamos la sincronización exitosa
-      for (const item of items) {
-        await removePendingSync(item.localId);
-      }
-      await refreshPendingCount();
-      showToast(`✅ ${items.length} registro(s) sincronizado(s) correctamente.`);
-      return;
-    }
-
-    let synced = 0;
-    for (const item of items) {
+    const processBatch = async (items, syncFunction) => {
+      if (!items.length) return;
       try {
-        if (item.tipo === 'entrada-diaria') {
-          await api.registrarEntradaDiaria(user.token, item.payload);
-        } else if (item.tipo === 'clase') {
-          await api.registrarAsistenciaClase(user.token, item.payload);
+        items.forEach((item) => updatePendingSync(item.operacionId, { syncStatus: 'EnProceso' }).catch(() => undefined));
+        const results = await syncFunction(user.token, items.map((item) => item.payload));
+        for (const result of results) {
+          if (result.resultado === 'aplicado' || result.resultado === 'yaaplicado') {
+            await removePendingSync(result.operacionId);
+          } else {
+            await updatePendingSync(result.operacionId, {
+              syncStatus: 'Error',
+              intentos: (items.find((item) => item.operacionId === result.operacionId)?.intentos || 0) + 1,
+              ultimoError: result.mensaje || result.resultado,
+              serverModificadoEn: result.serverModificadoEn || null,
+            });
+          }
         }
-        await removePendingSync(item.localId);
-        synced++;
-      } catch {
-        // Si falla un envío, se conserva en IndexedDB para el próximo intento
+      } catch (error) {
+        await Promise.all(items.map((item) => updatePendingSync(item.operacionId, {
+          syncStatus: 'Error',
+          intentos: item.intentos + 1,
+          ultimoError: error.message,
+        })));
+      }
+    };
+
+    await processBatch(daily, api.syncEntradasDiarias);
+    await processBatch(classes, api.syncPlanillasClase);
+    for (const item of withdrawals) {
+      try {
+        await api.registrarRetiro(user.token, item.payload);
+        await removePendingSync(item.operacionId);
+      } catch (error) {
+        await updatePendingSync(item.operacionId, { syncStatus: 'Error', intentos: item.intentos + 1, ultimoError: error.message });
       }
     }
     await refreshPendingCount();
-    if (synced > 0) {
-      showToast(`✅ ${synced} registro(s) enviado(s) al servidor.`);
-    } else {
-      showToast('No se pudo conectar con el servidor. Se reintentará luego.', 'warn');
-    }
   };
 
   useEffect(() => {
-    if (isOnline && pendingCount > 0) {
-      syncPending();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOnline]);
+    if (isOnline && user) syncPending().catch(() => undefined);
+  }, [isOnline, user]);
 
-  // Registrar entrada diaria (Capa 1 - Preceptor/Admin)
+  const saveOperation = async (entidad, payload, claveUnica) => {
+    await addPendingSync({ operacionId: newOperationId(), entidad, claveUnica, payload, updatedAtUtc: payload.updatedAtUtc || nowUtc() });
+    await refreshPendingCount();
+  };
+
   const registrarEntrada = async ({ alumnoId, fecha, estado, observacion = '' }) => {
-    const alumno = alumnos.find((a) => a.alumnoId === alumnoId);
+    const alumno = alumnos.find((item) => item.alumnoId === alumnoId);
     if (!alumno) return { ok: false, error: 'Alumno no encontrado.' };
-
-    const hoy = getTodayStr();
-    const esRetroactiva = fecha < hoy;
-    if (esRetroactiva && !observacion.trim()) {
-      return {
-        ok: false,
-        error: 'Para fechas anteriores debés escribir una observación (ej: Corte de luz).',
-      };
+    if (estado === 'Retirado') {
+      return { ok: false, error: 'El retiro se registra con el formulario de retiro del Preceptor.' };
     }
-
-    if (estado === 'Retirado' && !observacion.trim()) {
-      return { ok: false, error: 'Debés indicar el motivo del retiro.' };
-    }
-
-    // Regla de Combi: tardanza se vuelve TardanzaJustificada automáticamente
-    let estadoFinal = estado;
-    if (alumno.modalidadTraslado === 'Combi' && estado === 'Tardanza') {
-      estadoFinal = 'TardanzaJustificada';
-    }
-
-    const ahora = new Date();
-    const hora = ahora.toTimeString().slice(0, 5);
-    const creadoEn = ahora.toLocaleString('es-AR', {
-      dateStyle: 'short',
-      timeStyle: 'short',
-    });
-    const cargadoPor = user ? `${user.nombre} ${user.apellido} (${user.rol})` : 'Preceptor';
-
-    const nuevo = {
-      id: `${alumnoId}-${fecha}`,
-      alumnoId,
-      fecha,
-      anioLectivo: Number(fecha.slice(0, 4)),
-      estado: estadoFinal,
-      hora,
-      horaIngreso: estadoFinal === 'Tardanza' || estadoFinal === 'TardanzaJustificada' ? hora : null,
-      horaRetiro: estadoFinal === 'Retirado' ? hora : null,
-      motivoRetiro: estadoFinal === 'Retirado' ? observacion.trim() : null,
-      observacion: observacion.trim(),
-      cargadoPor,
-      creadoEn,
-      esRetroactiva,
-    };
-
-    setAsistenciasDiarias((prev) => {
-      const filtrado = prev.filter((r) => !(r.alumnoId === alumnoId && r.fecha === fecha));
-      return [...filtrado, nuevo];
-    });
-
-    const payload = {
-      alumnoId,
-      asignacionMateriaId: 0,
-      fecha,
-      anioLectivo: Number(fecha.slice(0, 4)),
-      estado: estadoFinal,
-      observacion: observacion.trim() || null,
-    };
-
-    if (!isOnline || !user || user.isDemo) {
-      await addPendingSync({ tipo: 'entrada-diaria', payload });
-      await refreshPendingCount();
-      if (!isOnline) {
-        showToast('💾 Guardado localmente (sin conexión)');
-      }
-      return { ok: true, estadoFinal };
-    }
-
-    try {
-      await api.registrarEntradaDiaria(user.token, payload);
-      return { ok: true, estadoFinal };
-    } catch {
-      await addPendingSync({ tipo: 'entrada-diaria', payload });
-      await refreshPendingCount();
-      showToast('💾 Guardado localmente. Se sincronizará cuando el servidor responda.');
-      return { ok: true, estadoFinal };
-    }
+    const horaIngreso = ['Tardanza', 'TardanzaJustificada'].includes(estado) ? new Date().toTimeString().slice(0, 8) : null;
+    const payload = { operacionId: newOperationId(), alumnoId, fecha, estado, horaIngreso, observacion: observacion.trim() || null, updatedAtUtc: nowUtc() };
+    setAsistenciasDiarias((previous) => [...previous.filter((item) => !(item.alumnoId === alumnoId && item.fecha === fecha)), normalizeAsistencia(payload, fecha)]);
+    await saveOperation('EntradaDiaria', payload, `${alumnoId}-${fecha}`);
+    if (isOnline && user) await syncPending();
+    return { ok: true, estadoFinal: estado };
   };
 
-  // Marcar todo un curso Presente de un clic
-  const marcarCursoPresente = async (cursoId, fecha, observacion = '') => {
-    const activos = alumnos.filter((a) => a.activo && a.curso === cursoId);
-    const hoy = getTodayStr();
-    if (fecha < hoy && !observacion.trim()) {
-      return {
-        ok: false,
-        error: 'Para carga retroactiva debés ingresar una observación antes de guardar.',
-      };
-    }
-
-    for (const al of activos) {
-      await registrarEntrada({
-        alumnoId: al.alumnoId,
-        fecha,
-        estado: 'Presente',
-        observacion,
-      });
-    }
-    showToast(`✅ ${activos.length} alumnos de ${cursoId}° Año marcados como Presentes.`);
+  const registrarRetiro = async ({ alumnoId, fecha, horaRetiro, motivo }) => {
+    const payload = { alumnoId, fecha, horaRetiro: horaRetiro || new Date().toTimeString().slice(0, 8), motivo: motivo.trim() };
+    setAsistenciasDiarias((previous) => previous.map((item) => item.alumnoId === alumnoId && item.fecha === fecha ? { ...item, horaRetiro: payload.horaRetiro, motivoRetiro: payload.motivo } : item));
+    await saveOperation('Retiro', payload, `${alumnoId}-${fecha}-retiro`);
+    if (isOnline && user) await syncPending();
     return { ok: true };
   };
 
-  // Registrar asistencia en aula (Capa 2 - Docente/Suplente)
-  const registrarAsistenciaAula = async ({
-    alumnoId,
-    asignacionMateriaId,
-    fecha,
-    estado,
-    observacion = '',
-  }) => {
-    const alumno = alumnos.find((a) => a.alumnoId === alumnoId);
-    if (!alumno) return { ok: false, error: 'Alumno no encontrado.' };
-
-    if (estado === 'Retirado' && !observacion.trim()) {
-      return { ok: false, error: 'Debés escribir el motivo del retiro.' };
+  const marcarCursoPresente = async (curso, fecha) => {
+    const response = isOnline && user ? await api.marcarPresentes(user.token, { curso, fecha }) : null;
+    if (response) {
+      setAsistenciasDiarias((previous) => [...previous, ...response.map((item) => normalizeAsistencia(item, fecha))]);
+      return { ok: true };
     }
-
-    let estadoFinal = estado;
-    if (alumno.modalidadTraslado === 'Combi' && estado === 'Tardanza') {
-      estadoFinal = 'TardanzaJustificada';
-    }
-
-    const cargadoPor = user ? `${user.nombre} ${user.apellido} (${user.rol})` : 'Docente';
-
-    const nuevo = {
-      id: `clase-${asignacionMateriaId}-${alumnoId}-${fecha}`,
-      alumnoId,
-      asignacionMateriaId,
-      fecha,
-      estado: estadoFinal,
-      observacion: observacion.trim(),
-      cargadoPor,
-      resuelta: false,
-    };
-
-    setAsistenciasClase((prev) => {
-      const filtrado = prev.filter(
-        (r) =>
-          !(
-            r.alumnoId === alumnoId &&
-            r.asignacionMateriaId === asignacionMateriaId &&
-            r.fecha === fecha
-          )
-      );
-      return [...filtrado, nuevo];
-    });
-
-    const payload = {
-      alumnoId,
-      asignacionMateriaId,
-      fecha,
-      anioLectivo: Number(fecha.slice(0, 4)),
-      estado: estadoFinal,
-      observacion: observacion.trim() || null,
-    };
-
-    if (!isOnline || !user || user.isDemo) {
-      await addPendingSync({ tipo: 'clase', payload });
-      await refreshPendingCount();
-      if (!isOnline) {
-        showToast('💾 Guardado localmente (sin conexión)');
-      }
-      return { ok: true, estadoFinal };
-    }
-
-    try {
-      await api.registrarAsistenciaClase(user.token, payload);
-      return { ok: true, estadoFinal };
-    } catch {
-      await addPendingSync({ tipo: 'clase', payload });
-      await refreshPendingCount();
-      showToast('💾 Guardado localmente. Se sincronizará luego.');
-      return { ok: true, estadoFinal };
-    }
+    const courseStudents = alumnos.filter((item) => item.curso === curso && item.activo);
+    for (const student of courseStudents) await registrarEntrada({ alumnoId: student.alumnoId, fecha, estado: 'Presente' });
+    return { ok: true };
   };
 
-  // Inconsistencias: entró al colegio (Presente / TardanzaJustificada) pero figura Ausente en clase
-  const inconsistencias = useMemo(() => {
-    return asistenciasClase
-      .filter((c) => c.estado === 'Ausente' && !c.resuelta)
-      .map((c) => {
-        const entrada = asistenciasDiarias.find(
-          (d) => d.alumnoId === c.alumnoId && d.fecha === c.fecha
-        );
-        if (!entrada || !['Presente', 'Tardanza', 'TardanzaJustificada'].includes(entrada.estado)) {
-          return null;
-        }
-        const alumno = alumnos.find((a) => a.alumnoId === c.alumnoId);
-        const asig = asignaciones.find((a) => a.id === c.asignacionMateriaId);
-        const mat = asig ? materias.find((m) => m.id === asig.materiaId) : null;
-        return {
-          ...c,
-          alumno,
-          materiaNombre: mat ? mat.nombre : 'Materia',
-          horaEntrada: entrada.hora,
-        };
-      })
-      .filter(Boolean);
-  }, [asistenciasClase, asistenciasDiarias, alumnos, asignaciones, materias]);
-
-  const resolverInconsistencia = (id, nuevoEstado, observacion) => {
-    const item = asistenciasClase.find((c) => c.id === id);
-    if (!item) return;
-
-    setAsistenciasClase((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? { ...c, estado: nuevoEstado, observacion: observacion || c.observacion, resuelta: true }
-          : c
-      )
-    );
-
-    if (nuevoEstado === 'Retirado' || nuevoEstado === 'AusenteJustificado') {
-      setAsistenciasDiarias((prev) =>
-        prev.map((d) =>
-          d.alumnoId === item.alumnoId && d.fecha === item.fecha
-            ? { ...d, estado: nuevoEstado, observacion: observacion || d.observacion }
-            : d
-        )
-      );
-    }
-
-    showToast('✅ Inconsistencia resuelta.');
+  const registrarAsistenciaAula = async ({ alumnoId, asignacionMateriaId, fecha, estado, observacion = '' }) => {
+    if (!['Presente', 'Ausente'].includes(estado)) return { ok: false, error: 'El aula solo admite Presente o Ausente.' };
+    const payload = { operacionId: newOperationId(), alumnoId, asignacionMateriaId, fecha, estado, observacion: observacion.trim() || null, updatedAtUtc: nowUtc() };
+    setAsistenciasClase((previous) => [...previous.filter((item) => !(item.alumnoId === alumnoId && item.asignacionMateriaId === asignacionMateriaId && item.fecha === fecha)), normalizePlanilla(payload, asignacionMateriaId, fecha)]);
+    await saveOperation('AsistenciaClase', payload, `${alumnoId}-${asignacionMateriaId}-${fecha}`);
+    if (isOnline && user) await syncPending();
+    return { ok: true, estadoFinal: estado };
   };
 
-  // CRUD Alumnos
   const guardarAlumno = async (form) => {
-    if (form.alumnoId) {
-      setAlumnos((prev) =>
-        prev.map((a) => (a.alumnoId === form.alumnoId ? { ...a, ...form } : a))
-      );
-      if (user && !user.isDemo && isOnline) {
-        try {
-          await api.updateAlumno(user.token, form.alumnoId, form);
-        } catch {
-          // Mantiene cambio local
-        }
-      }
-      showToast('✅ Datos del alumno actualizados.');
-    } else {
-      const nuevoId = Math.max(0, ...alumnos.map((a) => a.alumnoId)) + 1;
-      const nuevo = { ...form, alumnoId: nuevoId, activo: true };
-      setAlumnos((prev) => [...prev, nuevo]);
-      if (user && !user.isDemo && isOnline) {
-        try {
-          await api.createAlumno(user.token, form);
-        } catch {
-          // Mantiene cambio local
-        }
-      }
-      showToast('✅ Alumno agregado.');
-    }
+    const dto = { dni: Number(form.dni), nombre: form.nombre, apellido: form.apellido, fechaNacimiento: form.fechaNacimiento, curso: Number(form.curso) };
+    const response = form.alumnoId ? await api.updateAlumno(user.token, form.alumnoId, dto) : await api.createAlumno(user.token, dto);
+    const item = normalizeAlumno(response);
+    setAlumnos((previous) => form.alumnoId ? previous.map((value) => value.alumnoId === item.alumnoId ? item : value) : [...previous, item]);
   };
 
-  const darDeBajaAlumno = async (alumnoId) => {
-    setAlumnos((prev) =>
-      prev.map((a) => (a.alumnoId === alumnoId ? { ...a, activo: false } : a))
-    );
-    if (user && !user.isDemo && isOnline) {
-      try {
-        await api.deleteAlumno(user.token, alumnoId);
-      } catch {
-        // Mantiene cambio local
-      }
-    }
-    showToast('Alumno dado de baja (su historial se conserva).');
-  };
+  const darDeBajaAlumno = async (alumnoId) => { await api.deleteAlumno(user.token, alumnoId); setAlumnos((previous) => previous.filter((item) => item.alumnoId !== alumnoId)); };
+  const agregarDocente = async (dto) => { const response = await api.createDocente(user.token, dto); setDocentes((previous) => [...previous, response]); };
+  const darDeBajaDocente = async (id) => { await api.deleteDocente(user.token, id); setDocentes((previous) => previous.filter((item) => item.id !== id)); };
+  const agregarAsignacion = async (dto) => { const response = await api.createAsignacion(user.token, dto); setAsignaciones((previous) => [...previous, normalizeAsignacion(response)]); return { ok: true }; };
+  const resolverInconsistencia = () => showToast('La resolución debe registrarse desde los endpoints de asistencia definidos por el backend.');
 
-  // CRUD Docentes & Asignaciones
-  const agregarDocente = (doc) => {
-    const id = Math.max(0, ...docentes.map((d) => d.id)) + 1;
-    setDocentes((prev) => [...prev, { ...doc, id, usuarioId: id + 10, activo: true }]);
-    showToast('✅ Docente registrado.');
-  };
-
-  const darDeBajaDocente = (id) => {
-    setDocentes((prev) => prev.map((d) => (d.id === id ? { ...d, activo: false } : d)));
-    showToast('Docente dado de baja.');
-  };
-
-  const agregarAsignacion = (asig) => {
-    const existe = asignaciones.some(
-      (a) =>
-        a.cursoId === asig.cursoId &&
-        a.materiaId === asig.materiaId &&
-        a.docenteId === asig.docenteId
-    );
-    if (existe) {
-      return { ok: false, error: 'Esa asignación de curso, materia y docente ya existe.' };
-    }
-    const id = Math.max(0, ...asignaciones.map((a) => a.id)) + 1;
-    setAsignaciones((prev) => [...prev, { ...asig, id }]);
-    showToast('✅ Materia asignada al docente.');
-    return { ok: true };
-  };
-
-  // Escenario B (PDF p.25): Marcar clase sin docente o asignar suplente temporal
-  const marcarClaseSinDocente = async (asignacionMateriaId, fecha, observacion = 'Docente ausente') => {
-    const asig = asignaciones.find((a) => a.id === asignacionMateriaId);
-    if (!asig) return;
-    const delCurso = alumnos.filter((a) => a.activo && a.curso === asig.cursoId);
-    for (const al of delCurso) {
-      await registrarAsistenciaAula({
-        alumnoId: al.alumnoId,
-        asignacionMateriaId,
-        fecha,
-        estado: 'ClaseSinDocente',
-        observacion,
-      });
-    }
-    showToast(`Clase marcada como "Sin Docente" (${delCurso.length} alumnos).`);
-  };
-
-  const asignarSuplenteTemporal = (asignacionId, suplenteNombre) => {
-    setAsignaciones((prev) =>
-      prev.map((a) => (a.id === asignacionId ? { ...a, suplenteTemporal: suplenteNombre } : a))
-    );
-    showToast(`✅ Suplente "${suplenteNombre}" asignado para cubrir la clase.`);
-  };
+  const inconsistencias = useMemo(() => asistenciasClase.filter((item) => item.inconsistencia), [asistenciasClase]);
 
   return (
-    <AppDataContext.Provider
-      value={{
-        alumnos,
-        docentes,
-        materias,
-        asignaciones,
-        asistenciasDiarias,
-        asistenciasClase,
-        inconsistencias,
-        isOnline,
-        simulatedOffline,
-        setSimulatedOffline,
-        pendingCount,
-        syncPending,
-        registrarEntrada,
-        marcarCursoPresente,
-        registrarAsistenciaAula,
-        resolverInconsistencia,
-        guardarAlumno,
-        darDeBajaAlumno,
-        agregarDocente,
-        darDeBajaDocente,
-        agregarAsignacion,
-        marcarClaseSinDocente,
-        asignarSuplenteTemporal,
-        toast,
-        showToast,
-      }}
-    >
+    <AppDataContext.Provider value={{
+      alumnos, docentes, materias, asignaciones, asistenciasDiarias, asistenciasClase, inconsistencias,
+      isOnline, simulatedOffline, setSimulatedOffline, pendingCount, syncPending, registrarEntrada,
+      registrarRetiro, marcarCursoPresente, registrarAsistenciaAula, resolverInconsistencia,
+      guardarAlumno, darDeBajaAlumno, agregarDocente, darDeBajaDocente, agregarAsignacion,
+       toast, showToast,
+    }}>
       {children}
     </AppDataContext.Provider>
   );
 }
 
-export function useAppData() {
-  return useContext(AppDataContext);
-}
+export function useAppData() { return useContext(AppDataContext); }

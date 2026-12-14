@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, CheckCircle2, Clock, UserX } from 'lucide-react';
+import { ArrowLeft, BookOpen, CheckCircle2, UserX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { HelpBanner } from '../components/HelpBanner';
 import { StatusBadge } from '../components/StatusBadge';
@@ -20,8 +20,6 @@ export function DocentePage() {
 
   const hoy = getTodayStr();
   const [asignacionActiva, setAsignacionActiva] = useState(null);
-  const [retiroModal, setRetiroModal] = useState(null);
-  const [motivoRetiro, setMotivoRetiro] = useState('');
 
   // Docente ve sus clases asignadas; Admin y Suplente ven todas
   const misAsignaciones = useMemo(() => {
@@ -35,19 +33,19 @@ export function DocentePage() {
   const getMateriaNombre = (materiaId) =>
     materias.find((m) => m.id === materiaId)?.nombre || 'Materia';
 
-  const getCursoNombre = (cursoId) =>
-    CURSOS.find((c) => c.id === cursoId)?.nombre || `${cursoId}° Año`;
+  const getCursoNombre = (curso) =>
+    CURSOS.find((c) => c.id === curso)?.nombre || `${curso}° Año`;
 
   const alumnosClase = useMemo(() => {
     if (!asignacionActiva) return [];
-    return alumnos.filter((a) => a.activo && a.curso === asignacionActiva.cursoId);
+    return alumnos.filter((a) => a.activo && a.curso === asignacionActiva.curso);
   }, [asignacionActiva, alumnos]);
 
   const getEstadoEnAula = (alumnoId) => {
     const regClase = asistenciasClase.find(
       (c) =>
         c.alumnoId === alumnoId &&
-        c.asignacionMateriaId === asignacionActiva.id &&
+        c.asignacionMateriaId === (asignacionActiva.asignacionMateriaId || asignacionActiva.id) &&
         c.fecha === hoy
     );
     if (regClase) return { estado: regClase.estado, origen: 'aula' };
@@ -61,15 +59,9 @@ export function DocentePage() {
   };
 
   const handleMarcar = async (alumno, estado) => {
-    if (estado === 'Retirado') {
-      setRetiroModal(alumno);
-      setMotivoRetiro('');
-      return;
-    }
-
     const res = await registrarAsistenciaAula({
       alumnoId: alumno.alumnoId,
-      asignacionMateriaId: asignacionActiva.id,
+      asignacionMateriaId: asignacionActiva.asignacionMateriaId || asignacionActiva.id,
       fecha: hoy,
       estado,
     });
@@ -96,22 +88,6 @@ export function DocentePage() {
     }
   };
 
-  const confirmarRetiro = async (e) => {
-    e.preventDefault();
-    if (!motivoRetiro.trim()) return;
-    const res = await registrarAsistenciaAula({
-      alumnoId: retiroModal.alumnoId,
-      asignacionMateriaId: asignacionActiva.id,
-      fecha: hoy,
-      estado: 'Retirado',
-      observacion: motivoRetiro.trim(),
-    });
-    if (res.ok) {
-      showToast(`Retiro registrado para ${retiroModal.nombre} ${retiroModal.apellido}.`);
-      setRetiroModal(null);
-    }
-  };
-
   return (
     <div>
       <div className="page-header">
@@ -134,7 +110,7 @@ export function DocentePage() {
         <div className="grid-3">
           {misAsignaciones.map((asig) => {
             const cantAlumnos = alumnos.filter(
-              (a) => a.activo && a.curso === asig.cursoId
+              (a) => a.activo && a.curso === asig.curso
             ).length;
             return (
               <button
@@ -145,10 +121,7 @@ export function DocentePage() {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span className="badge badge-TardanzaJustificada">
-                    {getCursoNombre(asig.cursoId)}
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.82rem', color: 'var(--text-light)' }}>
-                    <Clock size={14} /> {asig.horario}
+                    {getCursoNombre(asig.curso)}
                   </span>
                 </div>
                 <div className="course-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -188,11 +161,8 @@ export function DocentePage() {
               <div>
                 <h2 style={{ margin: 0, fontSize: '1.2rem' }}>
                   {getMateriaNombre(asignacionActiva.materiaId)} ·{' '}
-                  {getCursoNombre(asignacionActiva.cursoId)}
+                  {getCursoNombre(asignacionActiva.curso)}
                 </h2>
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-light)' }}>
-                  Horario: {asignacionActiva.horario}
-                </span>
               </div>
             </div>
           </div>
@@ -242,20 +212,6 @@ export function DocentePage() {
                           >
                             <UserX size={14} /> Ausente en aula
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-warn btn-sm"
-                            onClick={() => handleMarcar(al, 'Tardanza')}
-                          >
-                            Tardanza
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleMarcar(al, 'Retirado')}
-                          >
-                            Retirado
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -263,42 +219,6 @@ export function DocentePage() {
                 })}
               </tbody>
             </table>
-          </div>
-        </div>
-      )}
-
-      {retiroModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
-            <h3 style={{ marginTop: 0 }}>
-              Registrar retiro: {retiroModal.nombre} {retiroModal.apellido}
-            </h3>
-            <form onSubmit={confirmarRetiro}>
-              <div className="field">
-                <label htmlFor="motivo-aula">Motivo del retiro (obligatorio)</label>
-                <input
-                  id="motivo-aula"
-                  type="text"
-                  className="input"
-                  placeholder="Ej: Se descompuso, pasa a enfermería"
-                  value={motivoRetiro}
-                  onChange={(e) => setMotivoRetiro(e.target.value)}
-                  required
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setRetiroModal(null)}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Confirmar retiro
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}
