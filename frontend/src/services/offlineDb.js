@@ -24,14 +24,23 @@ export async function addPendingSync(operation) {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_PENDING, 'readwrite');
-    tx.objectStore(STORE_PENDING).put({
-      ...operation,
-      syncStatus: operation.syncStatus || 'Pendiente',
-      intentos: operation.intentos || 0,
-      savedAt: operation.savedAt || new Date().toISOString(),
-    });
+    const store = tx.objectStore(STORE_PENDING);
+    const request = store.getAll();
+    request.onsuccess = () => {
+      const superseded = request.result.filter((item) =>
+        item.entidad === operation.entidad && item.claveUnica === operation.claveUnica
+      );
+      superseded.forEach((item) => store.delete(item.operacionId));
+      store.put({
+        ...operation,
+        syncStatus: 'Pendiente',
+        intentos: 0,
+        savedAt: new Date().toISOString(),
+      });
+    };
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('No se pudo guardar el cambio pendiente.'));
   });
 }
 

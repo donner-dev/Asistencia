@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5213';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 async function request(path, options = {}, token = null) {
   const headers = {
@@ -49,6 +49,7 @@ export const api = {
   updateAlumno: (token, id, dto) => put(`/api/alumnos/${id}`, dto, token),
   deleteAlumno: (token, id) => request(`/api/alumnos/${id}`, { method: 'DELETE' }, token),
   createDocente: (token, dto) => post('/api/docentes', dto, token),
+  updateDocente: (token, id, dto) => put(`/api/docentes/${id}`, dto, token),
   deleteDocente: (token, id) => request(`/api/docentes/${id}`, { method: 'DELETE' }, token),
   createAsignacion: (token, dto) => post('/api/asignaciones', dto, token),
   deleteAsignacion: (token, id) => request(`/api/asignaciones/${id}`, { method: 'DELETE' }, token),

@@ -9,6 +9,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
 
@@ -19,10 +20,21 @@ export function Layout({ activeView, onChangeView, children }) {
     simulatedOffline,
     setSimulatedOffline,
     pendingCount,
+    isSyncing,
     syncPending,
     inconsistencias,
+    showToast,
     toast,
   } = useAppData();
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const dateText = now.toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const timeText = now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const navItems = [];
   if (user.rol === 'Preceptor' || user.rol === 'Admin') {
@@ -33,7 +45,7 @@ export function Layout({ activeView, onChangeView, children }) {
       badge: inconsistencias.length > 0 ? inconsistencias.length : null,
     });
   }
-  if (user.rol === 'Docente' || user.rol === 'Suplente' || user.rol === 'Admin') {
+  if (user.rol === 'Docente' || user.rol === 'Suplente') {
     navItems.push({
       id: 'docente',
       label: user.rol === 'Suplente' ? 'Cubrir Aula' : 'Mis Clases',
@@ -55,6 +67,18 @@ export function Layout({ activeView, onChangeView, children }) {
     });
   }
 
+  const handleSync = async () => {
+    const result = await syncPending();
+    if (result.skipped && !result.failed) return;
+    if (result.failed || result.errors.length) {
+      showToast(`No se pudieron sincronizar ${result.failed} cambio(s): ${result.errors[0]}`, 'warn');
+    } else if (result.synced) {
+      showToast(`Se sincronizaron ${result.synced} cambio(s).`);
+    } else {
+      showToast('No hay cambios pendientes para sincronizar.');
+    }
+  };
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -66,6 +90,17 @@ export function Layout({ activeView, onChangeView, children }) {
             <div className="brand-title">La Palmira</div>
             <div className="brand-sub">Asistencia Escolar</div>
           </div>
+        </div>
+
+        <div className="sidebar-account">
+          <div className="user-card">
+            <span className="user-name">{user.nombre} {user.apellido}</span>
+            <span className="role-pill">{user.rol}</span>
+            {user.isDemo && <span className="account-note">Modo demostración</span>}
+          </div>
+          <button type="button" className="btn btn-secondary" style={{ width: '100%' }} onClick={logout}>
+            <LogOut size={16} /> Cerrar sesión
+          </button>
         </div>
 
         <nav className="nav-list">
@@ -86,28 +121,6 @@ export function Layout({ activeView, onChangeView, children }) {
           })}
         </nav>
 
-        <div className="sidebar-footer">
-          <div className="user-card">
-            <span className="user-name">
-              {user.nombre} {user.apellido}
-            </span>
-            <span className="role-pill">{user.rol}</span>
-            {user.isDemo && (
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-light)' }}>
-                Modo demostración
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ width: '100%' }}
-            onClick={logout}
-          >
-            <LogOut size={16} />
-            Cerrar sesión
-          </button>
-        </div>
       </aside>
 
       <div className="main-area">
@@ -116,7 +129,12 @@ export function Layout({ activeView, onChangeView, children }) {
             Colegio Secundario La Palmira · Itatí, Corrientes
           </div>
 
-          <div className="status-group">
+          <div className="topbar-right">
+            <div className="current-date" aria-live="polite">
+              <span>{dateText}</span>
+              <strong>{timeText}</strong>
+            </div>
+            <div className="status-group">
             <span className={`conn-pill ${isOnline ? 'online' : 'offline'}`}>
               {isOnline ? <Wifi size={15} /> : <WifiOff size={15} />}
               {isOnline
@@ -125,9 +143,14 @@ export function Layout({ activeView, onChangeView, children }) {
             </span>
 
             {pendingCount > 0 && (
-              <button type="button" className="btn btn-primary btn-sm" onClick={syncPending}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleSync}
+                disabled={isSyncing || !isOnline}
+              >
                 <RefreshCw size={14} />
-                Sincronizar ({pendingCount})
+                {isSyncing ? 'Sincronizando...' : `Sincronizar (${pendingCount})`}
               </button>
             )}
 
@@ -139,6 +162,7 @@ export function Layout({ activeView, onChangeView, children }) {
             >
               {simulatedOffline ? 'Volver a conectar' : 'Probar sin internet'}
             </button>
+            </div>
           </div>
         </header>
 

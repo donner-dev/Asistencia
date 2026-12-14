@@ -7,16 +7,19 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HelpBanner } from '../components/HelpBanner';
 import { StatusBadge } from '../components/StatusBadge';
+import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
 import { CURSOS, getTodayStr } from '../data/mockData';
 
 export function PreceptorPage() {
+  const { user } = useAuth();
   const {
     alumnos,
     asistenciasDiarias,
+    cargarEntradasCurso,
     inconsistencias,
     registrarEntrada,
     registrarRetiro,
@@ -42,6 +45,13 @@ export function PreceptorPage() {
 
   const esRetroactiva = fecha < hoy;
 
+  useEffect(() => {
+    if (!cursoActivo) return;
+    cargarEntradasCurso(cursoActivo, fecha).catch((error) => {
+      showToast(`No se pudo cargar la asistencia del curso: ${error.message}`, 'warn');
+    });
+  }, [cursoActivo, fecha, cargarEntradasCurso, showToast]);
+
   const alumnosPorCurso = useMemo(() => {
     const map = {};
     CURSOS.forEach((c) => {
@@ -52,7 +62,8 @@ export function PreceptorPage() {
 
   const getEstadoAlumno = (alumnoId) => {
     const reg = asistenciasDiarias.find((r) => r.alumnoId === alumnoId && r.fecha === fecha);
-    return reg ? reg.estado : null;
+    if (reg?.horaRetiro) return 'Retirado';
+    return reg?.estado || null;
   };
 
   const handleMarcarTodos = async () => {
@@ -64,6 +75,10 @@ export function PreceptorPage() {
 
   const handleMarcarEstado = async (alumno, estado) => {
     if (estado === 'Retirado') {
+      if (user.rol !== 'Preceptor') {
+        showToast('Solo el rol Preceptor puede registrar retiros.', 'warn');
+        return;
+      }
       setRetiroModal(alumno);
       setMotivoRetiro('');
       return;
@@ -198,12 +213,12 @@ export function PreceptorPage() {
 
       {tab === 'inconsistencias' ? (
         <div className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
-            Alertas: Alumnos que entraron al colegio pero faltaron al aula
+            <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
+            Inconsistencias de asistencia
           </h2>
           {inconsistencias.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>
-              No hay inconsistencias pendientes. Todos los alumnos que ingresaron están en sus aulas.
+              No hay inconsistencias pendientes.
             </p>
           ) : (
             <div className="table-wrap">
@@ -213,7 +228,7 @@ export function PreceptorPage() {
                     <th>Alumno</th>
                     <th>Curso</th>
                     <th>Materia</th>
-                    <th>Entrada</th>
+                    <th>Tipo de inconsistencia</th>
                     <th>Acción</th>
                   </tr>
                 </thead>
@@ -221,16 +236,14 @@ export function PreceptorPage() {
                   {inconsistencias.map((inc) => (
                     <tr key={inc.id}>
                       <td>
-                        <strong>
-                          {inc.alumno?.apellido}, {inc.alumno?.nombre}
-                        </strong>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-light)' }}>
-                          DNI {inc.alumno?.dni}
-                        </div>
+                        {(() => {
+                          const alumno = alumnos.find((item) => item.alumnoId === inc.alumnoId);
+                          return <><strong>{alumno?.apellido || inc.apellido}, {alumno?.nombre || inc.nombre}</strong><div style={{ fontSize: '0.8rem', color: 'var(--text-light)' }}>DNI {alumno?.dni || inc.dni}</div></>;
+                        })()}
                       </td>
-                      <td>{inc.alumno?.curso}° Año</td>
-                      <td>{inc.materiaNombre}</td>
-                      <td>{inc.horaEntrada || '13:05'}</td>
+                      <td>{alumnos.find((item) => item.alumnoId === inc.alumnoId)?.curso || '—'}° Año</td>
+                      <td>{inc.materiaNombre || `Asignación ${inc.asignacionMateriaId}`}</td>
+                      <td>{inc.inconsistencia}</td>
                       <td>
                         <button
                           type="button"
@@ -401,13 +414,15 @@ export function PreceptorPage() {
                           >
                             Justificar
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleMarcarEstado(al, 'Retirado')}
-                          >
-                            Retiro
-                          </button>
+                          {user.rol === 'Preceptor' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => handleMarcarEstado(al, 'Retirado')}
+                            >
+                              Retiro
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
