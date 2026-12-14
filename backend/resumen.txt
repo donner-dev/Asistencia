@@ -1,0 +1,71 @@
+Resumen actualizado del MVP de la plataforma de asistencia (Colegio La Palmira) pasado en tandas, con dudas y decisiones sobre funciones, roles y alcance.
+
+Objetivo: Avanzar con el desarrollo real del mvp. Concentrarse solo en lo esencial y reducir complejidades (de forma inicial, y ver los edge-cases solo si da el tiempo), porque lo va a desarrollar prácticamente solo y no quiere sumar complejidad.   Es preferible tener un modelo beta que mas o menos funcione en el "camino feliz", que un proyecto con restricciones de seguridad de alto nivel, pero incompleto y no funcional.
+*La idea es que sea una herramienta PWA-offline first con sincronizacion en linea, que pueda servir a distintas plataformas desde netbooks (no intensivo en recursos), y que todo el personal de la escuela pueda gestionar y visualizar el comportamiento de los alumnos en cuanto a la asistencia y detectar inconsistencias con rapidez.
+* .NET, React, Next.js, PostgreSQL, Swagger.  Deploy a verse (probablemente neon o vercel)
+
+
+Tanda 1 (resumen de MVP: contexto, autenticación, datos y asistencia)
+Contexto real del Colegio La Palmira: 98 alumnos en 6 aulas (1° a 6° año), 1 solo preceptor y 33 docentes; horario de lunes a viernes de 13:00 a 17:50 hs; 20 alumnos vienen en combi (llegan ~13:20 y se van ~17:30); internet inestable (enfoque PWA/offline-first).
+Se plantea inicialmente cubrir solo los casos mayoritarios, y excluir la parte de los 20 alumnos que vienen en combi, por motivos de complejidad incrementada y poco tiempo de desarrollo. 
+
+Features:
+Autenticación y roles: 3 roles (Admin, Preceptor, Docente) rutas protegidas y contraseñas cifradas.
+CRUDs: Alumnos (según el resumen, identificados por DNI y no por legajo, para facilitar la búsqueda), Docentes, Cursos, Materias. Tabla AsignacionMateria (une Curso + Materia + Docente). Campo Activo para bajas lógicas (nunca se borra nada de la base).
+
+Asistencia en 3 capas : Capa 1 (Preceptor): dashboard con 6 botones grandes, uno por curso; marca la entrada de todos con un clic y solo ajusta excepciones (ausentes,tardanza,etc). 
+Capa 2 (Docente): en el aula ve la lista precargada con los que entraron y solo marca a los que no están en el aula o se retiran. 
+Estados del resumen: PRESENTE, AUSENTE, TARDANZA, TARDANZA JUSTIFICADA, RETIRADO (con motivo obligatorio).
+Capa 3:  Acceso a informes con estadisticas y porcentajes de alumnos con tardanza, ausencia, retirado, etc. Esta es la parte valiosa, donde los profesores puedn detectar posibles desertores.
+(#)Está la cuestión de que es posible que un alumno tenga una tardanza y TAMBIEN sea retirado. Y si esos dos valores están en un mismo registro, no se pueden poner ambos. Hay que encontrar una forma de solucionar eso (quizás dejando "Retirado" en una seccion especial aparte)
+(#) la lógica de la combi le parece estresante y no sabe si tiene sentido implementarla en este momento: implica editar la lista de alumnos que vienen en combi y asignarles una tardanza justificada automática; la ve como alargar mucho una función. Entiende que es un caso específico de esa escuela, pero dice que no alcanza el tiempo para todos los edge-cases.
+
+
+Logica de negocio
+Debe establecerse una logica de "alerta de inconsistencia", y los casos que puedan surgir, ej: 
+*si un chico tiene Ausente en la entrada de la escuela, pero aparece en el aula mas tarde, el docente lo pone como "Presente" y genera una alerta de inconsistencia para el preceptor automaticamente: "Alumno ausente en entrada aparecio en clase". El preceptor decide actualizar la entrada a Tardanza o TardanzaJustificada.
+
+*Si un chico tiene Presente en la entrada de la escuela, y figura presente en la lista de la docente, pero NO se encuentra realmente en el aula: Puede ser que se haya rateado, o haya una inconsitencia de algun tipo.  El docente marca AUSENTE en clase o una observación “No se encuentra en aula”. El sistema genera alerta “Posible rateo / inconsistencia”. La entrada sigue PRESENTE. En el informe queda el evento y la alerta. No hace falta bloquear nada.
+
+*Cada excepción, alerta así como casos normales de ausente/presente, deben poder leerse en el informe, así como las justificaciones en el caso de faltar, llegar tarde o retirarse. Tambien debe incluirse en el registro que tan tarde llego cada alumno o a que hora fue retirado.
+* Si un alumno fue retirado en una clase previa, ese estado pasa a la lista diaria del preceptor, y debe en consecuencia transmitirse en cascada al resto de  clases del día, donde figure "Ausente, Retirado".
+
+* (#) Podria diseñarse de tal forma de que se ADMITA mas de un "estado de asistencia"?  Ya que alguien Presente puede estar solo Presente o Presente con Tardanza, o presente con TardanzaJustificada. Y alguien ausente puede estar solo Ausente o Ausente y Retirado, o Ausente Justificado.
+
+
+*(#) Si alguien es Retirado, deberia contar como Presente o Ausente? 
+AsistenciaDiaria: Presente ( o si tuvo tardanza, Tardanza)
+Presente en las clases donde estuvo presente. Si se retiró durante una clase, el docente de esa clase marca el Retiro, Hora y Motivo. Se guarda el retiro a nivel diario. eso va al panel del preceptor, y al resto de las planillas de clase.
+Para las clases posteriores a su retiro, el alumno queda marcado como "AusenteJustificadoRetiro"
+(Y claro, si hay registros posteriores cargados como Presente en las clases, generar alerta)
+El informe diario muestra entrada+retiro+clases
+
+Metricas:
+Las metricas deben poder ser accesibles desde el panel de admin
+*Asistencia efectiva del dia  (se busca ver si hay una mayoria de alumnos atendiendo regularmente, o si hay algun alumno que presente muchas faltas o tardanzas injustificadas)
+*Ausencias injustificadas 
+*Ausencia justificada
+*Retiros
+*Tardanzas
+
+Panel Preceptor:
+Un solo dropdown por alumno para la entrada: [Presente, Tardanza, Tardanza_justificada, Ausente]. El retiro se registra con un botón aparte que abre un mini formulario: hora, motivo obligatorio, checkbox justificado. Al guardar, la fila muestra “Retirado 15:00 – Motivo X” y podés editarlo o quitarlo.
+El botón grande “Marcar todos presentes” sigue igual: pone PRESENTE en el dropdown de todos, y después ajustás excepciones.
+Si un alumno tiene TARDANZA y además se retira, la fila queda con dropdown en TARDANZA y con el retiro registrado. No hay conflicto porque son dos columnas distintas.
+
+Panel Docente:
+El dropdown se reduce a PRESENTE / AUSENTE. Nada de tardanzas ni retiros acá (eso lo maneja el preceptor).
+La lista viene precargada: los que entraron PRESENTE o TARDANZA aparecen como PRESENTE; los AUSENTE aparecen como AUSENTE; los retirados antes de esta clase aparecen como AUSENTE_JUSTIFICADO_RETIRO y no se tocan.
+El docente solo ajusta excepciones: si alguien marcado AUSENTE apareció, lo pasa a PRESENTE → eso dispara la alerta de inconsistencia para el preceptor. Si alguien marcado PRESENTE no está en el aula, lo pasa a AUSENTE o agrega observación “No se encuentra en aula” → también alerta.
+El docente nunca registra retiros; eso es del preceptor.
+
+
+Alcance MVP necesario:
+Login con 3 roles.
+CRUDs con bajas lógicas.
+Asistencia diaria del preceptor con botón “marcar todos presentes” y excepciones.
+Asistencia de clase con lista precargada.
+Retiro con motivo obligatorio.
+Alertas básicas: ausente que aparece, presente que no está en aula, clase presente posterior a retiro.
+Informe con porcentajes separados: presentes, ausentes injustificados, ausentes justificados, tardanzas, tardanzas justificadas, retiros, inconsistencias.
+PWA offline-first con cola de sincronización simple: UUID, UpdatedAt, SyncStatus, last-write-wins y alerta si hay conflicto.

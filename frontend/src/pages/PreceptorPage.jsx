@@ -1,42 +1,39 @@
 import {
   AlertTriangle,
   ArrowLeft,
-  Bus,
   Calendar,
   CheckCheck,
   Search,
   UserCheck,
   UserX,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HelpBanner } from '../components/HelpBanner';
 import { StatusBadge } from '../components/StatusBadge';
+import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
 import { CURSOS, getTodayStr } from '../data/mockData';
 
 export function PreceptorPage() {
+  const { user } = useAuth();
   const {
     alumnos,
-    docentes,
-    materias,
-    asignaciones,
     asistenciasDiarias,
+    cargarEntradasCurso,
     inconsistencias,
     registrarEntrada,
+    registrarRetiro,
     marcarCursoPresente,
     resolverInconsistencia,
-    marcarClaseSinDocente,
-    asignarSuplenteTemporal,
     showToast,
   } = useAppData();
 
   const hoy = getTodayStr();
-  const [tab, setTab] = useState('cursos'); // 'cursos' | 'inconsistencias' | 'clases'
+  const [tab, setTab] = useState('cursos');
   const [cursoActivo, setCursoActivo] = useState(null);
   const [fecha, setFecha] = useState(hoy);
   const [obsRetroactiva, setObsRetroactiva] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [suplenteInput, setSuplenteInput] = useState({});
 
   // Modal para Retiro con motivo obligatorio
   const [retiroModal, setRetiroModal] = useState(null);
@@ -48,6 +45,13 @@ export function PreceptorPage() {
 
   const esRetroactiva = fecha < hoy;
 
+  useEffect(() => {
+    if (!cursoActivo) return;
+    cargarEntradasCurso(cursoActivo, fecha).catch((error) => {
+      showToast(`No se pudo cargar la asistencia del curso: ${error.message}`, 'warn');
+    });
+  }, [cursoActivo, fecha, cargarEntradasCurso, showToast]);
+
   const alumnosPorCurso = useMemo(() => {
     const map = {};
     CURSOS.forEach((c) => {
@@ -58,7 +62,8 @@ export function PreceptorPage() {
 
   const getEstadoAlumno = (alumnoId) => {
     const reg = asistenciasDiarias.find((r) => r.alumnoId === alumnoId && r.fecha === fecha);
-    return reg ? reg.estado : null;
+    if (reg?.horaRetiro) return 'Retirado';
+    return reg?.estado || null;
   };
 
   const handleMarcarTodos = async () => {
@@ -70,6 +75,10 @@ export function PreceptorPage() {
 
   const handleMarcarEstado = async (alumno, estado) => {
     if (estado === 'Retirado') {
+      if (user.rol !== 'Preceptor') {
+        showToast('Solo el rol Preceptor puede registrar retiros.', 'warn');
+        return;
+      }
       setRetiroModal(alumno);
       setMotivoRetiro('');
       return;
@@ -90,13 +99,11 @@ export function PreceptorPage() {
   const confirmarRetiro = async (e) => {
     e.preventDefault();
     if (!motivoRetiro.trim()) return;
-    const res = await registrarEntrada({
+    const res = await registrarRetiro({
       alumnoId: retiroModal.alumnoId,
       fecha,
-      estado: 'Retirado',
-      observacion: esRetroactiva
-        ? `${obsRetroactiva} · Retiro: ${motivoRetiro.trim()}`
-        : motivoRetiro.trim(),
+      horaRetiro: new Date().toTimeString().slice(0, 8),
+      motivo: motivoRetiro.trim(),
     });
     if (res.ok) {
       showToast(`Retiro registrado para ${retiroModal.nombre} ${retiroModal.apellido}.`);
@@ -158,19 +165,12 @@ export function PreceptorPage() {
       <HelpBanner text="Paso 1: Elegí un curso. Paso 2: Tocá 'Marcar todos Presentes' y luego ajustá solo los ausentes o quienes llegaron tarde." />
 
       {esRetroactiva && (
-        <div
-          className="card"
-          style={{
-            marginBottom: 18,
-            borderColor: '#f59e0b',
-            background: '#fffbeb',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#92400e' }}>
+        <div className="card retro-card">
+          <div className="retro-card-title">
             <AlertTriangle size={18} />
             Carga retroactiva (fecha anterior a hoy)
           </div>
-          <p style={{ margin: '4px 0 10px', fontSize: '0.88rem', color: '#78350f' }}>
+          <p className="retro-card-text">
             Por auditoría, es obligatorio escribir el motivo antes de guardar asistencias de días pasados.
           </p>
           <input
@@ -202,105 +202,16 @@ export function PreceptorPage() {
           Panel de Inconsistencias{' '}
           {inconsistencias.length > 0 ? `(${inconsistencias.length})` : ''}
         </button>
-        <button
-          type="button"
-          className={`tab-btn ${tab === 'clases' ? 'active' : ''}`}
-          onClick={() => {
-            setTab('clases');
-            setCursoActivo(null);
-          }}
-        >
-          Clases de hoy (Suplentes / Sin docente)
-        </button>
       </div>
 
-      {tab === 'clases' ? (
+      {tab === 'inconsistencias' ? (
         <div className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
-            Cobertura de clases ({fecha})
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: 0 }}>
-            Si un docente no asistió hoy, podés asignar un suplente temporal o marcar la hora como Clase sin Docente.
-          </p>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Curso</th>
-                  <th>Materia</th>
-                  <th>Docente titular</th>
-                  <th>Horario</th>
-                  <th>Suplente / Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {asignaciones.map((asig) => {
-                  const doc = docentes.find((d) => d.id === asig.docenteId);
-                  const mat = materias.find((m) => m.id === asig.materiaId);
-                  return (
-                    <tr key={asig.id}>
-                      <td><strong>{asig.cursoId}° Año</strong></td>
-                      <td>{mat?.nombre || 'Materia'}</td>
-                      <td>
-                        {doc ? `${doc.apellido}, ${doc.nombre}` : '—'}
-                        {asig.suplenteTemporal && (
-                          <div style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 700 }}>
-                            Suplente hoy: {asig.suplenteTemporal}
-                          </div>
-                        )}
-                      </td>
-                      <td>{asig.horario}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                          <input
-                            type="text"
-                            className="input"
-                            style={{ width: 170, padding: '6px 10px', fontSize: '0.84rem' }}
-                            placeholder="Nombre suplente..."
-                            value={suplenteInput[asig.id] || ''}
-                            onChange={(e) =>
-                              setSuplenteInput((prev) => ({ ...prev, [asig.id]: e.target.value }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                              const nombre = (suplenteInput[asig.id] || '').trim();
-                              if (!nombre) {
-                                showToast('Escribí el nombre del suplente.', 'warn');
-                                return;
-                              }
-                              asignarSuplenteTemporal(asig.id, nombre);
-                              setSuplenteInput((prev) => ({ ...prev, [asig.id]: '' }));
-                            }}
-                          >
-                            Asignar suplente
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => marcarClaseSinDocente(asig.id, fecha)}
-                          >
-                            Clase sin docente
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : tab === 'inconsistencias' ? (
-        <div className="card">
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
-            Alertas: Alumnos que entraron al colegio pero faltaron al aula
+            <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
+            Inconsistencias de asistencia
           </h2>
           {inconsistencias.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>
-              No hay inconsistencias pendientes. Todos los alumnos que ingresaron están en sus aulas.
+              No hay inconsistencias pendientes.
             </p>
           ) : (
             <div className="table-wrap">
@@ -310,7 +221,7 @@ export function PreceptorPage() {
                     <th>Alumno</th>
                     <th>Curso</th>
                     <th>Materia</th>
-                    <th>Entrada</th>
+                    <th>Tipo de inconsistencia</th>
                     <th>Acción</th>
                   </tr>
                 </thead>
@@ -318,16 +229,14 @@ export function PreceptorPage() {
                   {inconsistencias.map((inc) => (
                     <tr key={inc.id}>
                       <td>
-                        <strong>
-                          {inc.alumno?.apellido}, {inc.alumno?.nombre}
-                        </strong>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-light)' }}>
-                          DNI {inc.alumno?.dni}
-                        </div>
+                        {(() => {
+                          const alumno = alumnos.find((item) => item.alumnoId === inc.alumnoId);
+                          return <><strong>{alumno?.apellido || inc.apellido}, {alumno?.nombre || inc.nombre}</strong><div style={{ fontSize: '0.8rem', color: 'var(--text-light)' }}>DNI {alumno?.dni || inc.dni}</div></>;
+                        })()}
                       </td>
-                      <td>{inc.alumno?.curso}° Año</td>
-                      <td>{inc.materiaNombre}</td>
-                      <td>{inc.horaEntrada || '13:05'}</td>
+                      <td>{alumnos.find((item) => item.alumnoId === inc.alumnoId)?.curso || '—'}° Año</td>
+                      <td>{inc.materiaNombre || `Asignación ${inc.asignacionMateriaId}`}</td>
+                      <td>{inc.inconsistencia}</td>
                       <td>
                         <button
                           type="button"
@@ -352,7 +261,6 @@ export function PreceptorPage() {
           {CURSOS.map((curso) => {
             const lista = alumnosPorCurso[curso.id] || [];
             const registrados = lista.filter((a) => getEstadoAlumno(a.alumnoId) !== null).length;
-            const enCombi = lista.filter((a) => a.modalidadTraslado === 'Combi').length;
             const completo = lista.length > 0 && registrados === lista.length;
 
             return (
@@ -373,7 +281,7 @@ export function PreceptorPage() {
                 </div>
 
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                  {lista.length} alumnos activos · {enCombi} en combi
+                  {lista.length} alumnos activos
                 </div>
 
                 <div
@@ -450,7 +358,6 @@ export function PreceptorPage() {
                 <tr>
                   <th>Alumno</th>
                   <th>DNI</th>
-                  <th>Traslado</th>
                   <th>Estado ({fecha})</th>
                   <th>Marcar excepción</th>
                 </tr>
@@ -466,17 +373,6 @@ export function PreceptorPage() {
                         </strong>
                       </td>
                       <td>{al.dni}</td>
-                      <td>
-                        {al.modalidadTraslado === 'Combi' ? (
-                          <span className="badge badge-TardanzaJustificada">
-                            <Bus size={13} /> Combi
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
-                            {al.modalidadTraslado}
-                          </span>
-                        )}
-                      </td>
                       <td>
                         <StatusBadge estado={estado} />
                       </td>
@@ -500,11 +396,7 @@ export function PreceptorPage() {
                             type="button"
                             className="btn btn-warn btn-sm"
                             onClick={() => handleMarcarEstado(al, 'Tardanza')}
-                            title={
-                              al.modalidadTraslado === 'Combi'
-                                ? 'Se justificará automáticamente por viajar en combi'
-                                : 'Marcar llegada tarde'
-                            }
+                            title="Marcar llegada tarde"
                           >
                             Tardanza
                           </button>
@@ -515,13 +407,15 @@ export function PreceptorPage() {
                           >
                             Justificar
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleMarcarEstado(al, 'Retirado')}
-                          >
-                            Retiro
-                          </button>
+                          {user.rol === 'Preceptor' && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => handleMarcarEstado(al, 'Retirado')}
+                            >
+                              Retiro
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

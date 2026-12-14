@@ -46,9 +46,6 @@ namespace Asistencia_DataAccessLayer.Migrations
                     b.Property<DateOnly>("FechaNacimiento")
                         .HasColumnType("date");
 
-                    b.Property<int?>("ModalidadTraslado")
-                        .HasColumnType("integer");
-
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasColumnType("text");
@@ -119,12 +116,23 @@ namespace Asistencia_DataAccessLayer.Migrations
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date");
 
+                    b.Property<DateTime>("ModificadoEn")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Observacion")
                         .HasColumnType("text");
+
+                    b.Property<Guid?>("SyncUUID")
+                        .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
                     b.HasIndex("AsignacionMateriaId");
+
+                    b.HasIndex("CargadoPorUsuarioId");
+
+                    b.HasIndex("SyncUUID")
+                        .IsUnique();
 
                     b.HasIndex("AlumnoId", "Fecha", "AsignacionMateriaId")
                         .IsUnique();
@@ -161,16 +169,27 @@ namespace Asistencia_DataAccessLayer.Migrations
                     b.Property<TimeOnly?>("HoraRetiro")
                         .HasColumnType("time without time zone");
 
+                    b.Property<DateTime>("ModificadoEn")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("MotivoRetiro")
                         .HasColumnType("text");
 
                     b.Property<string>("Observacion")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("SyncUUID")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("Tardanza")
                         .HasColumnType("boolean");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CargadoPorUsuarioId");
+
+                    b.HasIndex("SyncUUID")
+                        .IsUnique();
 
                     b.HasIndex("AlumnoId", "Fecha")
                         .IsUnique();
@@ -186,11 +205,10 @@ namespace Asistencia_DataAccessLayer.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Apellido")
-                        .IsRequired()
-                        .HasColumnType("text");
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
 
-                    b.Property<string>("Email")
+                    b.Property<string>("Apellido")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -323,9 +341,17 @@ namespace Asistencia_DataAccessLayer.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Asistencia_DataAccessLayer.Models.Usuario", "CargadoPorUsuario")
+                        .WithMany()
+                        .HasForeignKey("CargadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Alumno");
 
                     b.Navigation("AsignacionMateria");
+
+                    b.Navigation("CargadoPorUsuario");
                 });
 
             modelBuilder.Entity("Asistencia_DataAccessLayer.Models.AsistenciaDiaria", b =>
@@ -336,7 +362,26 @@ namespace Asistencia_DataAccessLayer.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Asistencia_DataAccessLayer.Models.Usuario", "CargadoPorUsuario")
+                        .WithMany()
+                        .HasForeignKey("CargadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Alumno");
+
+                    b.Navigation("CargadoPorUsuario");
+                });
+
+            modelBuilder.Entity("Asistencia_DataAccessLayer.Models.Docente", b =>
+                {
+                    b.HasOne("Asistencia_DataAccessLayer.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Usuario");
                 });
 #pragma warning restore 612, 618
         }

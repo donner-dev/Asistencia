@@ -15,14 +15,33 @@
 
   --ok: #15803d;
   --ok-bg: #dcfce7;
+  --ok-border: #bbf7d0;
   --warn: #b45309;
   --warn-bg: #fef3c7;
+  --warn-border: #fde68a;
   --danger: #b91c1c;
   --danger-bg: #fee2e2;
+  --danger-border: #fecaca;
   --info: #1d4ed8;
   --info-bg: #dbeafe;
   --purple: #6d28d9;
   --purple-bg: #ede9fe;
+  --neutral-bg: #f1f5f9;
+  --neutral-text: #475569;
+
+  --help-bg: #f0fdfa;
+  --help-border: #99f6e4;
+  --help-text: #134e4a;
+
+  --retro-bg: #fffbeb;
+  --retro-border: #f59e0b;
+  --retro-title: #92400e;
+  --retro-text: #78350f;
+
+  --login-bg: linear-gradient(135deg, #f0fdfa 0%, #e2e8f0 100%);
+  --toast-bg: #0f172a;
+  --toast-text: #ffffff;
+  --track-bg: #e2e8f0;
 
   --radius: 14px;
   --radius-sm: 9px;
@@ -30,8 +49,100 @@
   --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --primary: #14b8a6;
+  --primary-hover: #0d9488;
+  --primary-soft: rgba(20, 184, 166, 0.16);
+  --primary-text: #5eead4;
+
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-alt: #1e293b;
+  --border: #273449;
+
+  --text: #f1f5f9;
+  --text-muted: #cbd5e1;
+  --text-light: #94a3b8;
+
+  --ok: #4ade80;
+  --ok-bg: rgba(34, 197, 94, 0.16);
+  --ok-border: rgba(74, 222, 128, 0.3);
+  --warn: #fbbf24;
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-border: rgba(251, 191, 36, 0.3);
+  --danger: #f87171;
+  --danger-bg: rgba(239, 68, 68, 0.16);
+  --danger-border: rgba(248, 113, 113, 0.3);
+  --info: #60a5fa;
+  --info-bg: rgba(59, 130, 246, 0.18);
+  --purple: #c4b5fd;
+  --purple-bg: rgba(139, 92, 246, 0.2);
+  --neutral-bg: #1e293b;
+  --neutral-text: #cbd5e1;
+
+  --help-bg: rgba(20, 184, 166, 0.12);
+  --help-border: rgba(45, 212, 191, 0.3);
+  --help-text: #99f6e4;
+
+  --retro-bg: rgba(245, 158, 11, 0.12);
+  --retro-border: rgba(251, 191, 36, 0.45);
+  --retro-title: #fcd34d;
+  --retro-text: #fde68a;
+
+  --login-bg: linear-gradient(135deg, #0b1120 0%, #132238 100%);
+  --toast-bg: #1e293b;
+  --toast-text: #f8fafc;
+  --track-bg: #1e293b;
+
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sidebar-account {
+  padding: 0 0 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-note {
+  font-size: 0.75rem;
+  color: var(--text-light);
+}
+
 * {
   box-sizing: border-box;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.current-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  text-transform: capitalize;
+}
+
+.current-date strong {
+  color: var(--text);
+  font-size: 0.92rem;
 }
 
 body {
@@ -52,6 +163,27 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+.password-input {
+  position: relative;
+}
+
+.password-input .input {
+  padding-right: 44px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  transform: translateY(-50%);
 }
 
 /* Layout */
@@ -373,19 +505,19 @@ button {
 .btn-ok {
   background: var(--ok-bg);
   color: var(--ok);
-  border-color: #bbf7d0;
+  border-color: var(--ok-border);
 }
 
 .btn-danger {
   background: var(--danger-bg);
   color: var(--danger);
-  border-color: #fecaca;
+  border-color: var(--danger-border);
 }
 
 .btn-warn {
   background: var(--warn-bg);
   color: var(--warn);
-  border-color: #fde68a;
+  border-color: var(--warn-border);
 }
 
 /* Status pills */
@@ -405,15 +537,16 @@ button {
 .badge-Tardanza { background: var(--warn-bg); color: var(--warn); }
 .badge-TardanzaJustificada,
 .badge-AusenteJustificado { background: var(--info-bg); color: var(--info); }
-.badge-Retirado { background: var(--purple-bg); color: var(--purple); }
-.badge-ClaseSinDocente { background: #e2e8f0; color: #334155; }
-.badge-Pendiente { background: #f1f5f9; color: #475569; }
+.badge-Retirado,
+.badge-AusenteJustificadoRetiro { background: var(--purple-bg); color: var(--purple); }
+.badge-ClaseSinDocente { background: var(--neutral-bg); color: var(--neutral-text); }
+.badge-Pendiente { background: var(--neutral-bg); color: var(--neutral-text); }
 
 /* Help Banner */
 .help-banner {
-  background: #f0fdfa;
-  border: 1px solid #99f6e4;
-  color: #134e4a;
+  background: var(--help-bg);
+  border: 1px solid var(--help-border);
+  color: var(--help-text);
   border-radius: var(--radius-sm);
   padding: 12px 16px;
   display: flex;
@@ -422,6 +555,26 @@ button {
   gap: 12px;
   margin-bottom: 18px;
   font-size: 0.92rem;
+}
+
+.retro-card {
+  margin-bottom: 18px;
+  border-color: var(--retro-border);
+  background: var(--retro-bg);
+}
+
+.retro-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--retro-title);
+}
+
+.retro-card-text {
+  margin: 4px 0 10px;
+  font-size: 0.88rem;
+  color: var(--retro-text);
 }
 
 /* Tables */
@@ -519,8 +672,9 @@ tr:last-child td {
   position: fixed;
   bottom: 22px;
   right: 22px;
-  background: #0f172a;
-  color: white;
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  border: 1px solid var(--border);
   padding: 13px 18px;
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md);
@@ -559,7 +713,7 @@ tr:last-child td {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: linear-gradient(135deg, #f0fdfa 0%, #e2e8f0 100%);
+  background: var(--login-bg);
 }
 
 .login-card {
@@ -581,7 +735,7 @@ tr:last-child td {
 
 .progress-track {
   height: 10px;
-  background: #e2e8f0;
+  background: var(--track-bg);
   border-radius: 999px;
   overflow: hidden;
 }

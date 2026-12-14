@@ -8,6 +8,7 @@ using Asistencia_PresentationLayer.Swagger;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +26,25 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 //inyec de dependencias
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
+
+string[] frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+if (builder.Environment.IsDevelopment())
+{
+    frontendOrigins = frontendOrigins.Append("http://localhost:5173").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+}
+
+if (frontendOrigins.Length == 0)
+{
+    throw new InvalidOperationException("Configure Cors:AllowedOrigins con el origen HTTPS del frontend.");
+}
+
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
+    policy.WithOrigins(frontendOrigins).AllowAnyHeader().AllowAnyMethod()));
 
 builder.Services.AddOpenApi(options => {
   options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
@@ -33,8 +52,19 @@ builder.Services.AddOpenApi(options => {
 
 
 // coso base de datos
+var connectionString = builder.Configuration.GetConnectionString("Asistencia");
+var dbPassword = builder.Configuration["DB_PASSWORD"];
+if (!string.IsNullOrWhiteSpace(dbPassword))
+{
+    var connectionBuilder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
+    {
+        Password = dbPassword
+    };
+    connectionString = connectionBuilder.ConnectionString;
+}
+
 builder.Services.AddDbContext<AsistenciaDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Asistencia"))
+    options.UseNpgsql(connectionString)
     );
 
 
@@ -90,16 +120,29 @@ builder.Services.AddAuthorization();
 // MAPA DE DEPENDENCIAS 
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 //conecto la interfaz con la clase implementada en sí (y todos los referentes usan la interfaz)
-builder.Services.AddScoped<IMateriaService, MateriaService>();
+
 
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 
 builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
+builder.Services.AddScoped<IDocenteRepository, DocenteRepository>();
+builder.Services.AddScoped<IDocenteService, DocenteService>();
+
 builder.Services.AddScoped<IAlumnoRepository, AlumnoRepository>();
 builder.Services.AddScoped<IAlumnoService, AlumnoService>();
+
+builder.Services.AddScoped<IMateriaService, MateriaService>();
+
+builder.Services.AddScoped<IAsignacionMateriaRepository, AsignacionMateriaRepository>();
+builder.Services.AddScoped<IAsignacionMateriaService, AsignacionMateriaService>();
+
+
+
+
 
 //presentacion usa Negocio.  Negocio usa Datos. Dto es contrato entre controller y service (traductor de BL y PL) y service hace DTO usando REPO (DAL)
 
@@ -108,24 +151,22 @@ builder.Services.AddScoped<IAlumnoService, AlumnoService>();
 
 builder.Services.AddScoped<IAsistenciaRepository, AsistenciaRepository>();
 builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
+builder.Services.AddScoped<IRelojService, RelojService>();
 var app = builder.Build();
 UsuariosIniciales.Crear(app.Services, app.Configuration);
 //init users superiores, solo si no están hechos ya
 
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment()) {
-  app.MapOpenApi();
+app.MapOpenApi();
 
-  app.UseSwaggerUI(options =>
-  {
-    options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
-  });
-}
+app.UseSwaggerUI(options =>
+{
+  options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
+});
 
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
+app.UseCors("Frontend");
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

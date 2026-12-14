@@ -1,17 +1,20 @@
-import { GraduationCap, LogIn, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, LogIn, Moon, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { api } from '../services/api';
 
 export function LoginPage() {
-  const { loginWithBackend, loginDemo } = useAuth();
+  const { loginWithBackend } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setError('');
     if (!email.trim() || !password.trim()) {
       setError('Por favor escribí tu correo y contraseña.');
@@ -22,10 +25,7 @@ export function LoginPage() {
     try {
       await loginWithBackend(email.trim(), password);
     } catch (err) {
-      setError(
-        err.message ||
-          `No se pudo conectar con el servidor (${api.baseUrl}). Podés usar el Modo Demostración abajo.`
-      );
+      setError(err.message || `No se pudo conectar con ${api.baseUrl}.`);
     } finally {
       setLoading(false);
     }
@@ -34,22 +34,31 @@ export function LoginPage() {
   return (
     <div className="login-page">
       <div className="login-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div className="brand-icon" style={{ width: 48, height: 48 }}>
-            <GraduationCap size={28} />
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.35rem' }}>Asistencia Escolar</h1>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              Colegio Secundario La Palmira
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 18 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div className="brand-icon" style={{ width: 48, height: 48 }}>
+              <GraduationCap size={28} />
+            </div>
+            <div>
+              <h1 style={{ margin: 0, fontSize: '1.35rem' }}>Asistencia Escolar</h1>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                Colegio Secundario La Palmira
+              </div>
             </div>
           </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
         </div>
-
         <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginTop: 0 }}>
-          Ingresá con tu correo y contraseña para registrar asistencias o ver reportes.
+          Ingresá con tu correo y contraseña institucional para tomar asistencia o ver reportes.
         </p>
-
         <form onSubmit={handleSubmit}>
           <div className="field">
             <label htmlFor="email">Correo electrónico</label>
@@ -57,24 +66,34 @@ export function LoginPage() {
               id="email"
               type="email"
               className="input"
-              placeholder="tu.nombre@lapalmira.edu.ar"
+              placeholder="correo@lapalmira.edu.ar"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              required
             />
           </div>
-
           <div className="field">
             <label htmlFor="password">Contraseña</label>
-            <input
-              id="password"
-              type="password"
-              className="input"
-              placeholder="Escribí tu contraseña"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div className="password-input">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                className="input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
           </div>
-
           {error && (
             <div
               style={{
@@ -82,80 +101,21 @@ export function LoginPage() {
                 color: 'var(--danger)',
                 padding: '10px 12px',
                 borderRadius: 'var(--radius-sm)',
-                fontSize: '0.88rem',
-                fontWeight: 600,
                 marginBottom: 14,
               }}
             >
               {error}
             </div>
           )}
-
           <button
             type="submit"
             className="btn btn-primary btn-lg"
             style={{ width: '100%' }}
             disabled={loading}
           >
-            <LogIn size={18} />
-            {loading ? 'Ingresando...' : 'Ingresar'}
+            <LogIn size={18} /> {loading ? 'Ingresando...' : 'Ingresar'}
           </button>
         </form>
-
-        <div
-          style={{
-            marginTop: 22,
-            paddingTop: 18,
-            borderTop: '1px solid var(--border)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: '0.84rem',
-              fontWeight: 700,
-              color: 'var(--text-muted)',
-            }}
-          >
-            <ShieldCheck size={16} color="var(--primary)" />
-            Probar sin servidor (Modo Demostración)
-          </div>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-light)', margin: '4px 0 10px' }}>
-            Elegí un perfil para recorrer todas las pantallas con datos de ejemplo:
-          </p>
-          <div className="demo-grid">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Preceptor')}
-            >
-              Preceptor
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Docente')}
-            >
-              Docente
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Admin')}
-            >
-              Dirección (Admin)
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Suplente')}
-            >
-              Suplente
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

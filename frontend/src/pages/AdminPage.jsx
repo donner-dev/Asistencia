@@ -11,7 +11,6 @@ const EMPTY_ALUMNO = {
   apellido: '',
   fechaNacimiento: '2012-01-01',
   curso: 1,
-  modalidadTraslado: 'Caminando',
 };
 
 export function AdminPage() {
@@ -23,6 +22,7 @@ export function AdminPage() {
     guardarAlumno,
     darDeBajaAlumno,
     agregarDocente,
+    actualizarDocente,
     darDeBajaDocente,
     agregarAsignacion,
     showToast,
@@ -36,13 +36,15 @@ export function AdminPage() {
   const [alumnoModal, setAlumnoModal] = useState(null);
 
   // Form Docente
-  const [nuevoDocente, setNuevoDocente] = useState({ nombre: '', apellido: '', email: '' });
+  const [nuevoDocente, setNuevoDocente] = useState({ nombre: '', apellido: '', email: '', password: '' });
+  const [docenteFormOpen, setDocenteFormOpen] = useState(false);
+  const [docenteEditId, setDocenteEditId] = useState(null);
+  const [busquedaDocente, setBusquedaDocente] = useState('');
   // Form Asignación
   const [nuevaAsig, setNuevaAsig] = useState({
-    cursoId: 1,
+    curso: 1,
     materiaId: 1,
     docenteId: docentes[0]?.id || 1,
-    horario: '13:15 - 14:35',
   });
 
   const alumnosFiltrados = useMemo(() => {
@@ -60,6 +62,14 @@ export function AdminPage() {
       });
   }, [alumnos, filtroCurso, busqueda]);
 
+  const docentesFiltrados = useMemo(() => {
+    const q = busquedaDocente.trim().toLowerCase();
+    return docentes.filter((docente) => docente.activo).filter((docente) => {
+      if (!q) return true;
+      return `${docente.nombre} ${docente.apellido} ${docente.email}`.toLowerCase().includes(q);
+    });
+  }, [docentes, busquedaDocente]);
+
   const handleSaveAlumno = async (e) => {
     e.preventDefault();
     if (!alumnoModal.dni || !alumnoModal.nombre.trim() || !alumnoModal.apellido.trim()) {
@@ -74,23 +84,43 @@ export function AdminPage() {
     setAlumnoModal(null);
   };
 
-  const handleAddDocente = (e) => {
+  const handleAddDocente = async (e) => {
     e.preventDefault();
-    if (!nuevoDocente.nombre.trim() || !nuevoDocente.apellido.trim() || !nuevoDocente.email.trim()) {
+    if (!nuevoDocente.nombre.trim() || !nuevoDocente.apellido.trim() || !nuevoDocente.email.trim() || (!docenteEditId && !nuevoDocente.password)) {
       showToast('Completá todos los datos del docente.', 'warn');
       return;
     }
-    agregarDocente(nuevoDocente);
-    setNuevoDocente({ nombre: '', apellido: '', email: '' });
+    if (nuevoDocente.password && nuevoDocente.password.length < 8) {
+      showToast('La contraseña debe tener al menos 8 caracteres.', 'warn');
+      return;
+    }
+    try {
+      if (docenteEditId) {
+        await actualizarDocente(docenteEditId, {
+          nombre: nuevoDocente.nombre,
+          apellido: nuevoDocente.apellido,
+          email: nuevoDocente.email,
+          password: nuevoDocente.password || null,
+        });
+        showToast('Docente actualizado.');
+      } else {
+        await agregarDocente(nuevoDocente);
+        showToast('Docente creado. Ya puede ingresar con su correo y contraseña.');
+      }
+      setNuevoDocente({ nombre: '', apellido: '', email: '', password: '' });
+      setDocenteEditId(null);
+      setDocenteFormOpen(false);
+    } catch (error) {
+      showToast(`No se pudo crear el docente: ${error.message}`, 'warn');
+    }
   };
 
-  const handleAddAsignacion = (e) => {
+  const handleAddAsignacion = async (e) => {
     e.preventDefault();
-    const res = agregarAsignacion({
-      cursoId: Number(nuevaAsig.cursoId),
+    const res = await agregarAsignacion({
+      curso: Number(nuevaAsig.curso),
       materiaId: Number(nuevaAsig.materiaId),
       docenteId: Number(nuevaAsig.docenteId),
-      horario: nuevaAsig.horario.trim() || '13:15 - 14:35',
     });
     if (!res.ok) showToast(res.error, 'warn');
   };
@@ -197,7 +227,6 @@ export function AdminPage() {
                   <th>DNI</th>
                   <th>Apellido y Nombre</th>
                   <th>Curso</th>
-                  <th>Traslado</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
@@ -211,7 +240,6 @@ export function AdminPage() {
                       </strong>
                     </td>
                     <td>{al.curso}° Año</td>
-                    <td>{al.modalidadTraslado}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button
@@ -240,6 +268,13 @@ export function AdminPage() {
                     </td>
                   </tr>
                 ))}
+                {alumnosFiltrados.length === 0 && (
+                  <tr>
+                    <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                      No hay alumnos activos para los filtros seleccionados.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -249,8 +284,32 @@ export function AdminPage() {
       {tab === 'docentes' && (
         <div className="grid-2">
           <div className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Docentes activos</h2>
-            <form onSubmit={handleAddDocente} style={{ marginBottom: 16 }}>
+            <div className="section-heading">
+              <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Docentes activos</h2>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setDocenteEditId(null);
+                  setNuevoDocente({ nombre: '', apellido: '', email: '', password: '' });
+                  setDocenteFormOpen((open) => !open);
+                }}
+              >
+                <UserPlus size={16} /> {docenteFormOpen && !docenteEditId ? 'Cancelar' : 'Nuevo docente'}
+              </button>
+            </div>
+            <div style={{ position: 'relative', margin: '14px 0 16px' }}>
+              <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-light)' }} />
+              <input
+                type="search"
+                className="input"
+                style={{ paddingLeft: 36 }}
+                placeholder="Buscar por nombre o correo..."
+                value={busquedaDocente}
+                onChange={(e) => setBusquedaDocente(e.target.value)}
+              />
+            </div>
+            {docenteFormOpen && <form onSubmit={handleAddDocente} style={{ marginBottom: 16 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <input
                   className="input"
@@ -265,19 +324,30 @@ export function AdminPage() {
                   onChange={(e) => setNuevoDocente({ ...nuevoDocente, apellido: e.target.value })}
                 />
               </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
                 <input
                   type="email"
                   className="input"
                   placeholder="correo@lapalmira.edu.ar"
                   value={nuevoDocente.email}
                   onChange={(e) => setNuevoDocente({ ...nuevoDocente, email: e.target.value })}
+                   required={!docenteEditId}
                 />
-                <button type="submit" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
-                  <UserPlus size={16} /> Agregar
-                </button>
+                <input
+                  type="password"
+                  className="input"
+                   placeholder={docenteEditId ? 'Nueva contraseña (opcional)' : 'Contraseña (mínimo 8 caracteres)'}
+                  value={nuevoDocente.password}
+                  onChange={(e) => setNuevoDocente({ ...nuevoDocente, password: e.target.value })}
+                   minLength={docenteEditId && !nuevoDocente.password ? undefined : 8}
+                  autoComplete="new-password"
+                   required={!docenteEditId}
+                />
               </div>
-            </form>
+              <button type="submit" className="btn btn-primary" style={{ marginTop: 8, whiteSpace: 'nowrap' }}>
+                <UserPlus size={16} /> {docenteEditId ? 'Guardar cambios' : 'Agregar docente'}
+              </button>
+            </form>}
 
             <div className="table-wrap">
               <table>
@@ -285,12 +355,11 @@ export function AdminPage() {
                   <tr>
                     <th>Docente</th>
                     <th>Correo</th>
-                    <th></th>
+                   <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {docentes
-                    .filter((d) => d.activo)
+                   {docentesFiltrados
                     .map((d) => (
                       <tr key={d.id}>
                         <td>
@@ -302,6 +371,18 @@ export function AdminPage() {
                           {d.email}
                         </td>
                         <td>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setDocenteEditId(d.id);
+                              setNuevoDocente({ nombre: d.nombre, apellido: d.apellido, email: d.email, password: '' });
+                              setDocenteFormOpen(true);
+                            }}
+                          >
+                            <Edit2 size={14} /> Editar
+                          </button>
                           <button
                             type="button"
                             className="btn btn-danger btn-sm"
@@ -309,9 +390,17 @@ export function AdminPage() {
                           >
                             Baja
                           </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
+                   {docentesFiltrados.length === 0 && (
+                    <tr>
+                      <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                        No hay docentes activos.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -323,8 +412,8 @@ export function AdminPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <select
                   className="select"
-                  value={nuevaAsig.cursoId}
-                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, cursoId: e.target.value })}
+                  value={nuevaAsig.curso}
+                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, curso: e.target.value })}
                 >
                   {CURSOS.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -358,13 +447,6 @@ export function AdminPage() {
                       </option>
                     ))}
                 </select>
-                <input
-                  className="input"
-                  style={{ maxWidth: 140 }}
-                  placeholder="13:15 - 14:35"
-                  value={nuevaAsig.horario}
-                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, horario: e.target.value })}
-                />
                 <button type="submit" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
                   Asignar
                 </button>
@@ -378,7 +460,6 @@ export function AdminPage() {
                     <th>Curso</th>
                     <th>Materia</th>
                     <th>Docente</th>
-                    <th>Horario</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -387,13 +468,19 @@ export function AdminPage() {
                     const mat = materias.find((m) => m.id === asig.materiaId);
                     return (
                       <tr key={asig.id}>
-                        <td>{asig.cursoId}° Año</td>
+                        <td>{asig.curso}° Año</td>
                         <td>{mat?.nombre}</td>
                         <td>{doc ? `${doc.apellido}, ${doc.nombre}` : '—'}</td>
-                        <td style={{ fontSize: '0.84rem' }}>{asig.horario}</td>
                       </tr>
                     );
                   })}
+                  {asignaciones.length === 0 && (
+                    <tr>
+                      <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                        No hay asignaciones activas.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -474,20 +561,6 @@ export function AdminPage() {
                         {c.nombre}
                       </option>
                     ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Modalidad de traslado</label>
-                  <select
-                    className="select"
-                    value={alumnoModal.modalidadTraslado}
-                    onChange={(e) =>
-                      setAlumnoModal({ ...alumnoModal, modalidadTraslado: e.target.value })
-                    }
-                  >
-                    <option value="Caminando">Caminando</option>
-                    <option value="Combi">Combi</option>
-                    <option value="Particular">Particular</option>
                   </select>
                 </div>
               </div>

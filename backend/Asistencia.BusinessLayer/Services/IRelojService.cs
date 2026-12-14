@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Text;
 
 namespace Asistencia_BusinessLayer.Services {
-  internal class DocentesService {
+  public interface IRelojService {
+    DateOnly HoyArgentina();
+    DateTime AhoraUtc();
   }
 }

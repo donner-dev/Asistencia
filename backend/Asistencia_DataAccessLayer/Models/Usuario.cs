@@ -11,9 +11,9 @@ namespace Asistencia_DataAccessLayer.Models {
 
     public string Nombre { get; set; } = "";
     public string Apellido { get; set; } = "";
-    public bool Activo { get; set; }
+    public bool Activo { get; set; } = true;
 
-    public string PasswordHash { get; set; } 
+    public string PasswordHash { get; set; } = "";
 
     public RolUsuario Rol { get; set; }
 
