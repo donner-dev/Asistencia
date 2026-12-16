@@ -36,18 +36,20 @@ builder.Services.AddControllers()
 builder.Services.AddHealthChecks();
 
 string[] frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-if (builder.Environment.IsDevelopment())
-{
-    frontendOrigins = frontendOrigins.Append("http://localhost:5173").Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-}
-
 if (frontendOrigins.Length == 0)
 {
-    throw new InvalidOperationException("Configure Cors:AllowedOrigins con el origen HTTPS del frontend.");
+    throw new InvalidOperationException("Configure Cors:AllowedOrigins con los orígenes permitidos del frontend.");
+}
+
+string? cookieSameSiteValue = builder.Configuration["Auth:CookieSameSite"];
+if (!Enum.TryParse(cookieSameSiteValue, ignoreCase: true, out SameSiteMode cookieSameSite)
+    || cookieSameSite is not SameSiteMode.Lax and not SameSiteMode.None)
+{
+    throw new InvalidOperationException("Configure Auth:CookieSameSite como Lax o None.");
 }
 
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
-    policy.WithOrigins(frontendOrigins).AllowAnyHeader().AllowAnyMethod()));
+    policy.WithOrigins(frontendOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 builder.Services.AddOpenApi(options => {
   options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
@@ -125,6 +127,19 @@ builder.Services.AddAuthentication(options =>
         NameClaimType = "sub",
         RoleClaimType = "role"
       };
+      options.Events = new JwtBearerEvents
+      {
+        OnMessageReceived = context =>
+        {
+          if (string.IsNullOrEmpty(context.Request.Headers.Authorization)
+              && context.Request.Cookies.TryGetValue("access_token", out string? cookieToken))
+          {
+            context.Token = cookieToken;
+          }
+
+          return Task.CompletedTask;
+        }
+      };
     });
 
 builder.Services.AddAuthorization();
@@ -194,6 +209,21 @@ app.MapOpenApi();
 app.UseSwaggerUI(options =>
 {
   options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
+});
+
+var allowedOrigins = new HashSet<string>(frontendOrigins, StringComparer.OrdinalIgnoreCase);
+app.Use(async (context, next) =>
+{
+  string method = context.Request.Method;
+  if ((HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method))
+      && context.Request.Headers.TryGetValue("Origin", out var originHeader)
+      && !allowedOrigins.Contains(originHeader.ToString()))
+  {
+    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+    return;
+  }
+
+  await next();
 });
 
 app.UseCors("Frontend");

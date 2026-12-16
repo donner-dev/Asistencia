@@ -40,6 +40,14 @@ Terminal 2 - frontend Vite:
 - Auth: JWT Bearer, passwords hashed with BCrypt, role goes in the token.
 - Error codes: 400 validation, 404 not found, 409 business conflict.
 
+## Modo autopilot
+- Tocá SOLO los archivos de PERMITIDOS del prompt. No explores carpetas; si falta un archivo, buscalo por nombre.
+- Prohibido: refactorizar, pulir estilos, agregar tests, tocar lo de PROHIBIDO.
+- No hagas preguntas: hacé lo mínimo razonable y anotalo en el reporte.
+- Frontend: archivos nuevos en .ts/.tsx, Tailwind mobile-first (base = móvil, después md:/lg:). Los .jsx existentes se editan en el lugar, sin renombrar. No reescribas el CSS existente.
+- Al terminar corré el build UNA vez (frontend: npm run build en /frontend; backend: dotnet build backend/Asistencia.slnx) y arreglá solo errores que causaste vos.
+- REPORTE final, máx 10 líneas: archivos tocados / hecho / pendiente / cómo probar.
+
 # Rules
 - Any entity change needs a new EF migration; never edit old migrations.
 - Never put secrets in the repo or in VITE_* variables.

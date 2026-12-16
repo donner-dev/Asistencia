@@ -1,14 +1,32 @@
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+let onUnauthorized = null;
 
-async function request(path, options = {}, token = null) {
+export function setOnUnauthorized(callback) {
+  onUnauthorized = callback;
+}
+
+function normalizeProfile(profile) {
+  return {
+    usuarioId: profile.usuarioId ?? profile.UsuarioId,
+    nombre: profile.nombre ?? profile.Nombre,
+    apellido: profile.apellido ?? profile.Apellido,
+    email: profile.email ?? profile.Email,
+    rol: profile.rol ?? profile.Rol,
+    isDemo: false,
+  };
+}
+
+async function request(path, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
 
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers,
+  });
   const text = await response.text();
   let data = null;
   try {
@@ -18,42 +36,52 @@ async function request(path, options = {}, token = null) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && !/^\/api\/auth\/(login|register|logout)$/.test(path)) {
+      onUnauthorized?.();
+    }
     const message = data && (data.message || data.Message || data.title);
     const error = new Error(message || `Error ${response.status} al comunicarse con el servidor.`);
     error.status = response.status;
+    error.errors = data && (data.errors || data.Errors);
     throw error;
   }
   return data;
 }
 
-const post = (path, body, token) => request(path, { method: 'POST', body: JSON.stringify(body) }, token);
-const put = (path, body, token) => request(path, { method: 'PUT', body: JSON.stringify(body) }, token);
+const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) });
+const put = (path, body) => request(path, { method: 'PUT', body: JSON.stringify(body) });
 
 export const api = {
   baseUrl: API_BASE,
-  login: (email, password) => post('/api/auth/login', { email, password }),
-  getPerfil: (token) => request('/api/auth/perfil', {}, token),
-  getAlumnos: (token, curso = null) => request(curso ? `/api/alumnos?curso=${curso}` : '/api/alumnos', {}, token),
-  getMaterias: (token) => request('/api/materias', {}, token),
-  getDocentes: (token) => request('/api/docentes', {}, token),
-  getAsignaciones: (token, curso = null) => request(curso ? `/api/asignaciones?curso=${curso}` : '/api/asignaciones', {}, token),
-  getMisClases: (token) => request('/api/asistencia/mis-clases', {}, token),
-  getEntradasCurso: (token, curso, fecha) => request(`/api/asistencia/entradas-curso?curso=${curso}&fecha=${fecha}`, {}, token),
-  getPlanillaClase: (token, asignacionMateriaId, fecha) => request(`/api/asistencia/planilla-clase/${asignacionMateriaId}?fecha=${fecha}`, {}, token),
-  registrarEntradaDiaria: (token, dto) => post('/api/asistencia/entrada-diaria', dto, token),
-  registrarAsistenciaClase: (token, dto) => post('/api/asistencia/clase', dto, token),
-  registrarRetiro: (token, dto) => post('/api/asistencia/retiro', dto, token),
-  marcarPresentes: (token, dto) => post('/api/asistencia/marcar-presentes', dto, token),
-  guardarPlanillaClase: (token, dto) => put('/api/asistencia/planilla-clase', dto, token),
-  syncEntradasDiarias: (token, operaciones) => post('/api/asistencia/sync/entradas-diarias', operaciones, token),
-  syncPlanillasClase: (token, operaciones) => post('/api/asistencia/sync/planillas-clase', operaciones, token),
-  getReporteResumen: (token, desde, hasta) => request(`/api/reportes/resumen?desde=${desde || ''}&hasta=${hasta || ''}`, {}, token),
-  createAlumno: (token, dto) => post('/api/alumnos', dto, token),
-  updateAlumno: (token, id, dto) => put(`/api/alumnos/${id}`, dto, token),
-  deleteAlumno: (token, id) => request(`/api/alumnos/${id}`, { method: 'DELETE' }, token),
-  createDocente: (token, dto) => post('/api/docentes', dto, token),
-  updateDocente: (token, id, dto) => put(`/api/docentes/${id}`, dto, token),
-  deleteDocente: (token, id) => request(`/api/docentes/${id}`, { method: 'DELETE' }, token),
-  createAsignacion: (token, dto) => post('/api/asignaciones', dto, token),
-  deleteAsignacion: (token, id) => request(`/api/asignaciones/${id}`, { method: 'DELETE' }, token),
+  login: async (email, password) => normalizeProfile(await post('/api/auth/login', { email, password })),
+  register: (profile) => post('/api/auth/register', profile),
+  getMe: async () => normalizeProfile(await request('/api/auth/me')),
+  logout: () => post('/api/auth/logout', {}),
+  getAlumnos: (curso = null) => request(curso ? `/api/alumnos?curso=${curso}` : '/api/alumnos'),
+  getMaterias: () => request('/api/materias'),
+  getDocentes: () => request('/api/docentes'),
+  getAsignaciones: (curso = null) => request(curso ? `/api/asignaciones?curso=${curso}` : '/api/asignaciones'),
+  getMisClases: () => request('/api/asistencia/mis-clases'),
+  getEntradasCurso: (curso, fecha) => request(`/api/asistencia/entradas-curso?curso=${curso}&fecha=${fecha}`),
+  getPlanillaClase: (asignacionMateriaId, fecha) => request(`/api/asistencia/planilla-clase/${asignacionMateriaId}?fecha=${fecha}`),
+  registrarEntradaDiaria: (dto) => post('/api/asistencia/entrada-diaria', dto),
+  registrarAsistenciaClase: (dto) => post('/api/asistencia/clase', dto),
+  registrarRetiro: (dto) => post('/api/asistencia/retiro', dto),
+  marcarPresentes: (dto) => post('/api/asistencia/marcar-presentes', dto),
+  guardarPlanillaClase: (dto) => put('/api/asistencia/planilla-clase', dto),
+  syncEntradasDiarias: (operaciones) => post('/api/asistencia/sync/entradas-diarias', operaciones),
+  syncPlanillasClase: (operaciones) => post('/api/asistencia/sync/planillas-clase', operaciones),
+  getReporteResumen: (desde, hasta, legacyHasta) => {
+    const desdeFinal = legacyHasta === undefined ? desde : hasta;
+    const hastaFinal = legacyHasta === undefined ? hasta : legacyHasta;
+    return request(`/api/reportes/resumen?desde=${desdeFinal || ''}&hasta=${hastaFinal || ''}`);
+  },
+  createAlumno: (dto) => post('/api/alumnos', dto),
+  updateAlumno: (id, dto) => put(`/api/alumnos/${id}`, dto),
+  deleteAlumno: (id) => request(`/api/alumnos/${id}`, { method: 'DELETE' }),
+  createDocente: (dto) => post('/api/docentes', dto),
+  updateDocente: (id, dto) => put(`/api/docentes/${id}`, dto),
+  deleteDocente: (id) => request(`/api/docentes/${id}`, { method: 'DELETE' }),
+  createAsignacion: (dto) => post('/api/asignaciones', dto),
+  deleteAsignacion: (id) => request(`/api/asignaciones/${id}`, { method: 'DELETE' }),
 };

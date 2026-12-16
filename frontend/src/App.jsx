@@ -14,7 +14,7 @@ function defaultViewForRole(rol) {
 }
 
 function AuthenticatedApp() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const [activeView, setActiveView] = useState(() =>
     user ? defaultViewForRole(user.rol) : 'preceptor'
   );
@@ -24,6 +24,10 @@ function AuthenticatedApp() {
       setActiveView(defaultViewForRole(user.rol));
     }
   }, [user]);
+
+  if (loading) {
+    return <div className="login-page" aria-live="polite">Verificando sesión...</div>;
+  }
 
   if (!user) {
     return <LoginPage />;

@@ -1,40 +1,68 @@
-import { createContext, useContext, useState } from 'react';
-import { api } from '../services/api';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { api, setOnUnauthorized } from '../services/api';
 
 const AuthContext = createContext(null);
-const STORAGE_KEY = 'lapalmira_auth_user';
+const STORAGE_KEY = 'auth_user';
+
+function readStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+  } catch (error) {
+    console.error('No se pudo leer el perfil guardado.', error);
+    return null;
+  }
+}
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(readStoredUser);
+  const [loading, setLoading] = useState(true);
 
-  const loginWithBackend = async (email, password) => {
-    const response = await api.login(email, password);
-    const loggedUser = {
-      usuarioId: response.usuarioId,
-      nombre: response.nombre,
-      apellido: response.apellido,
-      email: response.email,
-      rol: response.rol,
-      token: response.token,
-      isDemo: false,
+  const clearUser = useCallback(() => {
+    setUser(null);
+    localStorage.removeItem(STORAGE_KEY);
+  }, []);
+
+  useEffect(() => {
+    setOnUnauthorized(clearUser);
+    let active = true;
+    api.getMe()
+      .then((profile) => {
+        if (!active) return;
+        setUser(profile);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+      })
+      .catch((error) => {
+        if (error.status === 401) clearUser();
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      setOnUnauthorized(null);
     };
-    setUser(loggedUser);
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(loggedUser));
-    return loggedUser;
+  }, [clearUser]);
+
+  const login = async (email, password) => {
+    const profile = await api.login(email, password);
+    setUser(profile);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    return profile;
   };
+
+  const register = (profile) => api.register(profile);
 
   const logout = () => {
-    setUser(null);
-    sessionStorage.removeItem(STORAGE_KEY);
+    clearUser();
+    return api.logout();
   };
 
-  return <AuthContext.Provider value={{ user, loginWithBackend, logout }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

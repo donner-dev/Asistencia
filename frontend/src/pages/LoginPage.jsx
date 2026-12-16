@@ -1,29 +1,50 @@
 import { Eye, EyeOff, GraduationCap, LogIn } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
+import { RegisterPage } from './RegisterPage';
+
+function readFieldErrors(errors = {}) {
+  return Object.entries(errors).reduce((result, [field, messages]) => {
+    const key = field.toLowerCase();
+    if (['email', 'password'].includes(key)) {
+      result[key] = Array.isArray(messages) ? messages.join(' ') : String(messages);
+    }
+    return result;
+  }, {});
+}
 
 export function LoginPage() {
-  const { loginWithBackend } = useAuth();
+  const { login } = useAuth();
+  const [registerMode, setRegisterMode] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+
+  if (registerMode) return <RegisterPage onSwitchToLogin={() => setRegisterMode(false)} />;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setError('');
-    if (!email.trim() || !password.trim()) {
-      setError('Por favor escribí tu correo y contraseña.');
+    setErrors({});
+    setServerError('');
+    const validationErrors = {};
+    if (!email.trim()) validationErrors.email = 'El correo electrónico es obligatorio.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) validationErrors.email = 'Ingresá un correo electrónico válido.';
+    if (!password) validationErrors.password = 'La contraseña es obligatoria.';
+    else if (password.length < 8) validationErrors.password = 'La contraseña debe tener al menos 8 caracteres.';
+    if (Object.keys(validationErrors).length) {
+      setErrors(validationErrors);
       return;
     }
 
     setLoading(true);
     try {
-      await loginWithBackend(email.trim(), password);
-    } catch (err) {
-      setError(err.message || `No se pudo conectar con ${api.baseUrl}.`);
+      await login(email.trim(), password);
+    } catch (error) {
+      setErrors(readFieldErrors(error.errors));
+      setServerError(error.message || 'No se pudo iniciar sesión. Intentá nuevamente.');
     } finally {
       setLoading(false);
     }
@@ -44,30 +65,35 @@ export function LoginPage() {
           </div>
         </div>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginTop: 0 }}>
-          Ingresá con un usuario creado por el backend.
+          Ingresá con tu cuenta.
         </p>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="field">
-            <label htmlFor="email">Correo electrónico</label>
+            <label htmlFor="login-email">Correo electrónico</label>
             <input
-              id="email"
+              id="login-email"
               type="email"
               className="input"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(event) => setEmail(event.target.value)}
               required
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'login-email-error' : undefined}
             />
+            {errors.email && <div id="login-email-error" style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{errors.email}</div>}
           </div>
           <div className="field">
-            <label htmlFor="password">Contraseña</label>
+            <label htmlFor="login-password">Contraseña</label>
             <div className="password-input">
               <input
-                id="password"
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 className="input"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(event) => setPassword(event.target.value)}
                 required
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'login-password-error' : undefined}
               />
               <button
                 type="button"
@@ -79,29 +105,16 @@ export function LoginPage() {
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
+            {errors.password && <div id="login-password-error" style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{errors.password}</div>}
           </div>
-          {error && (
-            <div
-              style={{
-                background: 'var(--danger-bg)',
-                color: 'var(--danger)',
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-sm)',
-                marginBottom: 14,
-              }}
-            >
-              {error}
-            </div>
-          )}
-          <button
-            type="submit"
-            className="btn btn-primary btn-lg"
-            style={{ width: '100%' }}
-            disabled={loading}
-          >
+          {serverError && <div role="alert" style={{ background: 'var(--danger-bg)', color: 'var(--danger)', padding: '10px 12px', borderRadius: 'var(--radius-sm)', marginBottom: 14 }}>{serverError}</div>}
+          <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }} disabled={loading}>
             <LogIn size={18} /> {loading ? 'Ingresando...' : 'Ingresar'}
           </button>
         </form>
+        <button type="button" className="btn btn-secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setRegisterMode(true)}>
+          Crear una cuenta
+        </button>
       </div>
     </div>
   );
