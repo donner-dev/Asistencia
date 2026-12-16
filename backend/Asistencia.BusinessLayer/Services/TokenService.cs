@@ -14,11 +14,11 @@ public class TokenService : ITokenService {
     _jwtSettings = jwtSettings;
   }
 
-  public string GenerarToken(Usuario usuario) {
+  public string GenerarToken(Usuario usuario, IEnumerable<string> roles) {
     List<Claim> claims = new List<Claim>();
     claims.Add(new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()));
-    claims.Add(new Claim(JwtRegisteredClaimNames.Email, usuario.Email));
-    claims.Add(new Claim("role", usuario.Rol.ToString()));
+    claims.Add(new Claim(JwtRegisteredClaimNames.Email, usuario.Email ?? ""));
+    claims.AddRange(roles.Select(rol => new Claim("role", rol)));
 
     byte[] claveBytes = Encoding.UTF8.GetBytes(_jwtSettings.Key);
     SymmetricSecurityKey claveFirma = new SymmetricSecurityKey(claveBytes);

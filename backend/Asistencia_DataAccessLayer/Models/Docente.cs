@@ -1,12 +1,17 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.ComponentModel.DataAnnotations;
 
 namespace Asistencia_DataAccessLayer.Models {
   public class Docente {
 
     public int Id { get; set; } //PK
+    [Required]
+    [MaxLength(100)]
     public string Nombre { get; set; } = null!;
+    [Required]
+    [MaxLength(100)]
     public string Apellido { get; set; } = null!;
     
     public bool Activo { get; set; } = true; // si no esta activo, no puede loguearse ni hacer nada. pero igual queda en la base de datos para tener registro de sus asistencias pasadas

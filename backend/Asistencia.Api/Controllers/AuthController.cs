@@ -19,12 +19,12 @@ public class AuthController : ControllerBase {
 
   //solo post, que pasa si lo ubica, y que pasa si no
   [HttpPost("login")]
-  public IActionResult Login([FromBody] LoginDTO request) {
+  public async Task<IActionResult> Login([FromBody] LoginDTO request) {
     if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password)) {
       return BadRequest(new { Message = "El email y la contraseña son obligatorios" });
     }
 
-    LoginResponseDTO? respuesta = _authService.Login(request);
+    LoginResponseDTO? respuesta = await _authService.LoginAsync(request);
 
     if (respuesta == null) {
       return Unauthorized(new { Message = "Email o contraseña incorrectos" });

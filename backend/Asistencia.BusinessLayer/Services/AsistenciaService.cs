@@ -334,7 +334,7 @@ public sealed class AsistenciaService : IAsistenciaService
         if (usuario is null || !usuario.Activo)
             return Fallido<List<EntradaAlumnoDto>>(TipoResultado.NoEncontrado, "El usuario no existe o está inactivo.");
 
-        if (usuario.Rol == RolUsuario.Docente)
+        if (_usuarioRepository.ObtenerRol(usuarioId) == "Docente")
         {
             Docente? docente = _docenteRepository.ObtenerPorIdConUsuario(usuarioId);
             bool tieneAsignacion = docente is not null
@@ -720,7 +720,7 @@ public sealed class AsistenciaService : IAsistenciaService
         if (usuario is null || !usuario.Activo)
             return Fallido<List<ClaseDocenteDto>>(TipoResultado.NoEncontrado, "El usuario no existe o está inactivo.");
 
-        if (usuario.Rol != RolUsuario.Docente)
+        if (_usuarioRepository.ObtenerRol(usuarioId) != "Docente")
             return Fallido<List<ClaseDocenteDto>>(TipoResultado.Invalido, "La operación corresponde a un Docente.");
 
         Docente? docente = _docenteRepository.ObtenerPorIdConUsuario(usuarioId);
@@ -749,10 +749,11 @@ public sealed class AsistenciaService : IAsistenciaService
         if (usuario is null || !usuario.Activo)
             return Fallido<AsignacionMateria>(TipoResultado.NoEncontrado, "El usuario no existe o está inactivo.");
 
-        if (usuario.Rol != RolUsuario.Admin)
+        string? rol = _usuarioRepository.ObtenerRol(usuarioId);
+        if (rol != "Admin")
         {
             Docente? docente = _docenteRepository.ObtenerPorIdConUsuarioId(asignacion.DocenteId);
-            if (usuario.Rol != RolUsuario.Docente || docente is null || docente.UsuarioId != usuarioId || !docente.Activo)
+            if (rol != "Docente" || docente is null || docente.UsuarioId != usuarioId || !docente.Activo)
                 return Fallido<AsignacionMateria>(TipoResultado.Invalido, "El docente no está autorizado para esta asignación.");
         }
 

@@ -4,5 +4,5 @@ using Asistencia_BusinessLayer.DTOs;
 namespace Asistencia_BusinessLayer.Services;
 
 public interface IUsuarioService {
-  ResultadoServicio<string> RestablecerPassword(int usuarioId, CambiarPasswordDto dto);
+  Task<ResultadoServicio<string>> RestablecerPasswordAsync(int usuarioId, CambiarPasswordDto dto);
 }

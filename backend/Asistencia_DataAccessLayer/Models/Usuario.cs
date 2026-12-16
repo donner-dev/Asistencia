@@ -1,21 +1,16 @@
-﻿using Asistencia_DataAccessLayer.Models.enums;
-using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Identity;
 
 namespace Asistencia_DataAccessLayer.Models {
-  public class Usuario {
-    public int Id { get; set; }
-    //vamo a respetar convenciones asi entendemos bien. y ef core tambien entiende bien.
-    public string Email { get; set; } = "";
-
+  public class Usuario : IdentityUser<int> {
+    [Required]
+    [MaxLength(100)]
     public string Nombre { get; set; } = "";
+
+    [Required]
+    [MaxLength(100)]
     public string Apellido { get; set; } = "";
+
     public bool Activo { get; set; } = true;
-
-    public string PasswordHash { get; set; } = "";
-
-    public RolUsuario Rol { get; set; }
-
   }
 }

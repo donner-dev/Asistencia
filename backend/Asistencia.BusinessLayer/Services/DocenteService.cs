@@ -1,202 +1,176 @@
 ﻿using Asistencia_BusinessLayer.Common;
 using Asistencia_BusinessLayer.DTOs;
+using Asistencia_DataAccessLayer.Data;
 using Asistencia_DataAccessLayer.Models;
-using Asistencia_DataAccessLayer.Models.enums;
 using Asistencia_DataAccessLayer.Repositories;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.Collections.Generic;
-using System.Text;
+
 namespace Asistencia_BusinessLayer.Services {
   public class DocenteService : IDocenteService {
-
-
     private readonly IDocenteRepository _docenteRepository;
     private readonly IUsuarioRepository _usuarioRepository;
-    private readonly IPasswordService _passwordService;
+    private readonly UserManager<Usuario> _userManager;
+    private readonly AsistenciaDbContext _dbContext;
 
     public DocenteService(
-                            IDocenteRepository docenteRepository,
-                            IUsuarioRepository usuarioRepository,
-                            IPasswordService passwordService) 
-    {
+        IDocenteRepository docenteRepository,
+        IUsuarioRepository usuarioRepository,
+        UserManager<Usuario> userManager,
+        AsistenciaDbContext dbContext) {
       _docenteRepository = docenteRepository;
       _usuarioRepository = usuarioRepository;
-      _passwordService = passwordService;
+      _userManager = userManager;
+      _dbContext = dbContext;
     }
-    //el constructor que "buiildea" el servicio , le inyecta el repositorio de docentes y el de usuarios. asi podemos usarlo para crear un docente y un usuario al mismo tiempo, o buscar un docente y su usuario asociado, etc
-    //y el servicio de password obvio
 
-
-    //C
-
-    public ResultadoServicio<DocenteDto> Crear(DocenteGuardarDTO dto) {
-
+    public async Task<ResultadoServicio<DocenteDto>> Crear(DocenteGuardarDTO dto) {
       string? error = ValidarDatos(dto.Nombre, dto.Apellido, dto.Email);
-
-      if (error != null) {
+      if (error is not null)
         return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.Invalido, error);
-      }
 
-      string password = "";
-
-      if (dto.Password != null) {
-        password = dto.Password;
-      }
-      if (password.Length < 8) {
-        return ResultadoServicio<DocenteDto>.Fallido(
-            TipoResultado.Invalido, "La contraseña es obligatoria y debe tener al menos 8 caracteres");
-      }
-
+      if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 8)
+        return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.Invalido,
+            "La contraseña es obligatoria y debe tener al menos 8 caracteres");
 
       string email = dto.Email.Trim().ToLowerInvariant();
-      Usuario? usuarioExistente = _usuarioRepository.ObtenerPorEmail(email);
-      if (usuarioExistente != null) {
-        return ResultadoServicio<DocenteDto>.Fallido(
-            TipoResultado.Conflicto, $"Ya existe un usuario con el email {email}");
-      }
-      string passwordHash = _passwordService.Hashear(password);
-      //aca sucede la magia. creamos nueva instancia de usuario Y de docente, y le asignamos al docente el usuario que acabamos de crear. y luego lo agregamos al repo de docentes, que a su vez agrega al repo de usuarios. y luego guardamos todo en la db.
-      Usuario nuevoUsuario = new Usuario {
+      if (await _userManager.FindByEmailAsync(email) is not null)
+        return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.Conflicto,
+            $"Ya existe un usuario con el email {email}");
+
+      await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+          await _dbContext.Database.BeginTransactionAsync();
+      Usuario user = new() {
+        UserName = email,
+        Email = email,
         Nombre = dto.Nombre.Trim(),
         Apellido = dto.Apellido.Trim(),
-        Email = email,
-        PasswordHash = passwordHash,
-        Rol = RolUsuario.Docente,
         Activo = true
       };
-      Docente nuevoDocente = new Docente {
-        Nombre = dto.Nombre.Trim(),
-        Apellido = dto.Apellido.Trim(),
+      IdentityResult createResult = await _userManager.CreateAsync(user, dto.Password);
+      if (!createResult.Succeeded) {
+        await transaction.RollbackAsync();
+        return IdentityFailure(createResult, email);
+      }
+
+      IdentityResult roleResult = await _userManager.AddToRoleAsync(user, "Docente");
+      if (!roleResult.Succeeded) {
+        await transaction.RollbackAsync();
+        return IdentityFailure(roleResult, email);
+      }
+
+      Docente docente = new() {
+        Nombre = user.Nombre,
+        Apellido = user.Apellido,
         Activo = true,
-        Usuario = nuevoUsuario
+        Usuario = user
       };
-      _docenteRepository.Agregar(nuevoDocente);
-      _docenteRepository.Guardar();
-      return ResultadoServicio<DocenteDto>.Correcto(ConvertirADto(nuevoDocente));
+      _docenteRepository.Agregar(docente);
+      await _dbContext.SaveChangesAsync();
+      await transaction.CommitAsync();
+      return ResultadoServicio<DocenteDto>.Correcto(ConvertirADto(docente));
     }
 
-
-    //R
-    //este servicio transforma lo que obtiene del repo (que viene de db) y lo procesa en Dtos que le alimenta al controller.
-    //entonces lo primero es una funcion para procesar eso
     private DocenteDto ConvertirADto(Docente docente) {
-      DocenteDto dto = new DocenteDto(
+      return new DocenteDto(
           docente.Id,
           docente.UsuarioId,
           docente.Nombre,
           docente.Apellido,
-          docente.Usuario.Email);
-
-      return dto;
+          docente.Usuario.Email ?? "");
     }
 
     public List<DocenteDto> ObtenerActivos() {
-      List<Docente> docentes = _docenteRepository.ObtenerActivos();
-      List<DocenteDto> docentesDto = new List<DocenteDto>();
-      foreach (Docente docente in docentes) {
-        docentesDto.Add(ConvertirADto(docente));
-      }
-      return docentesDto;
+      return _docenteRepository.ObtenerActivos().Select(ConvertirADto).ToList();
     }
 
     public ResultadoServicio<DocenteDto> ObtenerPorId(int id) {
       Docente? docente = _docenteRepository.ObtenerPorIdConUsuarioId(id);
-
-      if (docente == null || docente.Activo == false) {
-        return ResultadoServicio<DocenteDto>.Fallido(
-            TipoResultado.NoEncontrado, $"Docente con ID {id} no encontrado");
-      }
+      if (docente is null || !docente.Activo)
+        return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.NoEncontrado,
+            $"Docente con ID {id} no encontrado");
 
       return ResultadoServicio<DocenteDto>.Correcto(ConvertirADto(docente));
     }
 
-
-
-    //U
-    public ResultadoServicio<DocenteDto> Actualizar(int id, DocenteGuardarDTO dto) {
+    public async Task<ResultadoServicio<DocenteDto>> Actualizar(int id, DocenteGuardarDTO dto) {
       Docente? docente = _docenteRepository.ObtenerPorIdConUsuarioId(id);
-
-      if (docente == null || docente.Activo == false) {
-        return ResultadoServicio<DocenteDto>.Fallido(
-            TipoResultado.NoEncontrado, $"Docente con ID {id} no encontrado");
-      }
+      if (docente is null || !docente.Activo)
+        return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.NoEncontrado,
+            $"Docente con ID {id} no encontrado");
 
       string? error = ValidarDatos(dto.Nombre, dto.Apellido, dto.Email);
-
-      if (error != null) {
+      if (error is not null)
         return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.Invalido, error);
-      }
 
-
-      string passwordNueva = "";
-
-      if (dto.Password != null) {
-        passwordNueva = dto.Password;
-      }
-
-      if (passwordNueva.Length > 0 && passwordNueva.Length < 8) {
-        return ResultadoServicio<DocenteDto>.Fallido(
-            TipoResultado.Invalido, "La contraseña debe tener al menos 8 caracteres");
-      }
+      if (!string.IsNullOrEmpty(dto.Password) && dto.Password.Length < 8)
+        return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.Invalido,
+            "La contraseña debe tener al menos 8 caracteres");
 
       string email = dto.Email.Trim().ToLowerInvariant();
+      Usuario? otherUser = await _userManager.FindByEmailAsync(email);
+      if (otherUser is not null && otherUser.Id != docente.UsuarioId)
+        return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.Conflicto,
+            $"Ya existe un usuario con el email {email}");
 
-      Usuario? otroUsuario = _usuarioRepository.ObtenerPorEmail(email);
-
-      if (otroUsuario != null && otroUsuario.Id != docente.UsuarioId) {
-        return ResultadoServicio<DocenteDto>.Fallido(
-            TipoResultado.Conflicto, $"Ya existe un usuario con el email {email}");
-      }
-
+      await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+          await _dbContext.Database.BeginTransactionAsync();
       docente.Nombre = dto.Nombre.Trim();
       docente.Apellido = dto.Apellido.Trim();
-      docente.Usuario.Nombre = dto.Nombre.Trim();
-      docente.Usuario.Apellido = dto.Apellido.Trim();
+      docente.Usuario.Nombre = docente.Nombre;
+      docente.Usuario.Apellido = docente.Apellido;
       docente.Usuario.Email = email;
+      docente.Usuario.UserName = email;
+
+      IdentityResult updateResult = await _userManager.UpdateAsync(docente.Usuario);
+      if (!updateResult.Succeeded) {
+        await transaction.RollbackAsync();
+        return IdentityFailure(updateResult, email);
+      }
 
       _docenteRepository.Actualizar(docente);
-      _docenteRepository.Guardar();
-
+      await _dbContext.SaveChangesAsync();
+      await transaction.CommitAsync();
       return ResultadoServicio<DocenteDto>.Correcto(ConvertirADto(docente));
     }
 
-
-    //D
-    // Baja lógica
-    public ResultadoServicio<DocenteDto> Eliminar(int id) {
+    public async Task<ResultadoServicio<DocenteDto>> Eliminar(int id) {
       Docente? docente = _docenteRepository.ObtenerPorIdConUsuarioId(id);
+      if (docente is null || !docente.Activo)
+        return ResultadoServicio<DocenteDto>.Fallido(TipoResultado.NoEncontrado,
+            $"Docente con ID {id} no encontrado");
 
-      if (docente == null || docente.Activo == false) {
-        return ResultadoServicio<DocenteDto>.Fallido(
-            TipoResultado.NoEncontrado, $"Docente con ID {id} no encontrado");
-      }
-
+      await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction =
+          await _dbContext.Database.BeginTransactionAsync();
       docente.Activo = false;
       docente.Usuario.Activo = false;
+      IdentityResult updateResult = await _userManager.UpdateAsync(docente.Usuario);
+      if (!updateResult.Succeeded) {
+        await transaction.RollbackAsync();
+        return IdentityFailure(updateResult, docente.Usuario.Email ?? "");
+      }
 
       _docenteRepository.Actualizar(docente);
-      _docenteRepository.Guardar();
-
+      await _dbContext.SaveChangesAsync();
+      await transaction.CommitAsync();
       return ResultadoServicio<DocenteDto>.Correcto(ConvertirADto(docente));
     }
 
-
-    private string? ValidarDatos(string nombre, string apellido, string email) {
-      if (string.IsNullOrWhiteSpace(nombre)) {
-        return "El nombre es obligatorio";
-      }
-
-      if (string.IsNullOrWhiteSpace(apellido)) {
-        return "El apellido es obligatorio";
-      }
-
-      if (string.IsNullOrWhiteSpace(email) || email.Contains("@") == false || email.Contains(".") == false) {
-        return "El email no es válido";
-      }
-
-      return null;
+    private static ResultadoServicio<DocenteDto> IdentityFailure(IdentityResult result, string email) {
+      string errors = string.Join(" ", result.Errors.Select(item => item.Description));
+      TipoResultado tipo = result.Errors.Any(item => item.Code.StartsWith("Duplicate", StringComparison.Ordinal))
+          ? TipoResultado.Conflicto
+          : TipoResultado.Invalido;
+      return ResultadoServicio<DocenteDto>.Fallido(tipo,
+          tipo == TipoResultado.Conflicto ? $"Ya existe un usuario con el email {email}" : errors);
     }
 
+    private static string? ValidarDatos(string nombre, string apellido, string email) {
+      if (string.IsNullOrWhiteSpace(nombre)) return "El nombre es obligatorio";
+      if (string.IsNullOrWhiteSpace(apellido)) return "El apellido es obligatorio";
+      if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || !email.Contains('.'))
+        return "El email no es válido";
+      return null;
+    }
   }
 }

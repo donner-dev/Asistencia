@@ -15,12 +15,17 @@ namespace Asistencia_DataAccessLayer.Repositories {
       : base(context) { } //aca iria options
     //pq claro, todo repo necesita un constructor. Y el repo necesita de la ADbC, entonces va como arg, y se la llama context. y por alguna razon hay que aclarar de donde hereda eso. 
     
-    public Usuario? ObtenerPorEmail(string email) 
-      {
-      //Select * FROM Usuarios WHERE Email= @email LIMIT 1
-      //trae todos los usuarios a mem para buscar 1, y si el email coincide con el q tengo lo retorna
-      Usuario? usuarioFound = _dbSet.FirstOrDefault(u => u.Email == email);
-      return usuarioFound;
+    public Usuario? ObtenerPorEmail(string email)
+    {
+      return _dbSet.FirstOrDefault(u => u.Email == email);
+    }
+
+    public string? ObtenerRol(int usuarioId)
+    {
+      return (from userRole in _context.UserRoles
+              join role in _context.Roles on userRole.RoleId equals role.Id
+              where userRole.UserId == usuarioId
+              select role.Name).FirstOrDefault();
     }
   }
 }

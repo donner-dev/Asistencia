@@ -32,8 +32,8 @@ namespace Asistencia_PresentationLayer.Controllers {
 
     // POST api/docentes
     [HttpPost]
-    public IActionResult Crear([FromBody] DocenteGuardarDTO dto) {
-      ResultadoServicio<DocenteDto> resultado = _docenteService.Crear(dto);
+    public async Task<IActionResult> Crear([FromBody] DocenteGuardarDTO dto) {
+      ResultadoServicio<DocenteDto> resultado = await _docenteService.Crear(dto);
 
       if (resultado.Tipo != TipoResultado.Ok) {
         return Responder(resultado);
@@ -45,15 +45,15 @@ namespace Asistencia_PresentationLayer.Controllers {
 
     // PUT api/docentes/5
     [HttpPut("{id:int}")]
-    public IActionResult Actualizar(int id, [FromBody] DocenteGuardarDTO dto) {
-      ResultadoServicio<DocenteDto> resultado = _docenteService.Actualizar(id, dto);
+    public async Task<IActionResult> Actualizar(int id, [FromBody] DocenteGuardarDTO dto) {
+      ResultadoServicio<DocenteDto> resultado = await _docenteService.Actualizar(id, dto);
       return Responder(resultado);
     }
 
     // DELETE api/docentes/5 (baja lógica del docente y de su usuario)
     [HttpDelete("{id:int}")]
-    public IActionResult Eliminar(int id) {
-      ResultadoServicio<DocenteDto> resultado = _docenteService.Eliminar(id);
+    public async Task<IActionResult> Eliminar(int id) {
+      ResultadoServicio<DocenteDto> resultado = await _docenteService.Eliminar(id);
       return Responder(resultado);
     }
   }

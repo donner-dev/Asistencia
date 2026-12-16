@@ -1,56 +1,47 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using Asistencia_BusinessLayer.DTOs;
+﻿using Asistencia_BusinessLayer.DTOs;
 using Asistencia_DataAccessLayer.Models;
-using Asistencia_DataAccessLayer.Repositories;
+using Microsoft.AspNetCore.Identity;
 
 namespace Asistencia_BusinessLayer.Services {
   public class AuthService : IAuthService {
-
-    private readonly IUsuarioRepository _usuarioRepository;
-    private readonly IPasswordService _passwordService;
+    private readonly UserManager<Usuario> _userManager;
+    private readonly SignInManager<Usuario> _signInManager;
     private readonly ITokenService _tokenService;
 
-    public AuthService(IUsuarioRepository usuarioRepository, IPasswordService passwordService, ITokenService tokenService) {
-      _usuarioRepository = usuarioRepository;
-      _passwordService = passwordService;
+    public AuthService(
+        UserManager<Usuario> userManager,
+        SignInManager<Usuario> signInManager,
+        ITokenService tokenService) {
+      _userManager = userManager;
+      _signInManager = signInManager;
       _tokenService = tokenService;
     }
 
-    //metodo declarado en interfaz 
-    public LoginResponseDTO? Login(LoginDTO request) {
-      string email = request.Email.Trim().ToLowerInvariant();
+    public async Task<LoginResponseDTO?> LoginAsync(LoginDTO request) {
+      string email = request.Email.Trim();
+      Usuario? usuario = await _userManager.FindByEmailAsync(email);
 
-      Usuario? usuario = _usuarioRepository.ObtenerPorEmail(email);
-
-      if (usuario == null) {
+      if (usuario is null || !usuario.Activo)
         return null;
-      }
 
-      if (usuario.Activo == false) {
+      SignInResult resultado = await _signInManager.CheckPasswordSignInAsync(
+          usuario, request.Password, lockoutOnFailure: false);
+      if (!resultado.Succeeded)
         return null;
-      }
 
-      bool passwordCorrecta = _passwordService.Verificar(request.Password, usuario.PasswordHash);
+      IList<string> roles = await _userManager.GetRolesAsync(usuario);
+      string? rol = roles.FirstOrDefault();
+      if (rol is null)
+        throw new InvalidOperationException($"El usuario {usuario.Id} no tiene un rol asignado.");
 
-      if (passwordCorrecta == false) {
-        return null;
-      }
-
-      string token = _tokenService.GenerarToken(usuario);
-
-      LoginResponseDTO respuesta = new LoginResponseDTO(
+      string token = _tokenService.GenerarToken(usuario, roles);
+      return new LoginResponseDTO(
           usuario.Id,
           usuario.Nombre,
           usuario.Apellido,
-          usuario.Email,
-          usuario.Rol.ToString(),
-          token
-          
-          );
-
-      return respuesta;
+          usuario.Email ?? "",
+          rol,
+          token);
     }
   }
 }

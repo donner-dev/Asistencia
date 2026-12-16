@@ -15,6 +15,7 @@ namespace Asistencia_DataAccessLayer.Models {
 
     public DateOnly Fecha { get; set; }
     public EstadoAsistencia Estado { get; set; }
+    [MaxLength(1000)]
     public string? Observacion { get; set; }
 
     public int CargadoPorUsuarioId { get; set; }

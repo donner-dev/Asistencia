@@ -18,8 +18,8 @@ namespace Asistencia_PresentationLayer.Controllers {
 
     // PUT api/usuarios/5/password
     [HttpPut("{id:int}/password")]
-    public IActionResult RestablecerPassword(int id, [FromBody] CambiarPasswordDto dto) {
-      ResultadoServicio<string> resultado = _usuarioService.RestablecerPassword(id, dto);
+    public async Task<IActionResult> RestablecerPassword(int id, [FromBody] CambiarPasswordDto dto) {
+      ResultadoServicio<string> resultado = await _usuarioService.RestablecerPasswordAsync(id, dto);
 
       if (resultado.Tipo != TipoResultado.Ok) {
         return Responder(resultado);

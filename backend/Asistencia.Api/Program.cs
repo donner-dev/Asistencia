@@ -7,6 +7,8 @@ using Asistencia_PresentationLayer.Seed;
 using Asistencia_PresentationLayer.Swagger;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Asistencia_DataAccessLayer.Models;
 using Microsoft.IdentityModel.Tokens;
 using System.Text.Json.Serialization;
 
@@ -68,6 +70,18 @@ builder.Services.AddDbContext<AsistenciaDbContext>(options =>
     options.UseNpgsql(connectionString)
     );
 
+builder.Services.AddIdentity<Usuario, RolIdentity>(options =>
+{
+    options.User.RequireUniqueEmail = true;
+    options.Password.RequiredLength = 8;
+    options.Password.RequireDigit = false;
+    options.Password.RequireLowercase = false;
+    options.Password.RequireUppercase = false;
+    options.Password.RequireNonAlphanumeric = false;
+})
+    .AddEntityFrameworkStores<AsistenciaDbContext>()
+    .AddDefaultTokenProviders();
+builder.Services.AddScoped<IPasswordHasher<Usuario>, MigratingPasswordHasher>();
 
 //config token (viene de secrets) y si tan secreto es pq esta aca?
 string? jwtKey = builder.Configuration["Jwt:Key"];
@@ -91,7 +105,12 @@ builder.Services.AddSingleton(jwtSettings);
 byte[] claveBytes = Encoding.UTF8.GetBytes(jwtSettings.Key);
 SymmetricSecurityKey claveFirma = new SymmetricSecurityKey(claveBytes);
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(options =>
+    {
+      options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+      options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+      options.DefaultForbidScheme = JwtBearerDefaults.AuthenticationScheme;
+    })
     .AddJwtBearer(options => {
       options.MapInboundClaims = false;
       options.TokenValidationParameters = new TokenValidationParameters {
@@ -126,7 +145,6 @@ builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 
-builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
@@ -155,7 +173,7 @@ builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
 builder.Services.AddScoped<IRelojService, RelojService>();
 builder.Services.AddScoped<IReportesService, ReportesService>();
 var app = builder.Build();
-UsuariosIniciales.Crear(app.Services, app.Configuration);
+await UsuariosIniciales.CrearAsync(app.Services, app.Configuration);
 //init users superiores, solo si no están hechos ya
 
 
