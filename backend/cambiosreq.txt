@@ -20,6 +20,88 @@ HACER:añadir validaciones declarativas a los DTOs o validadores centralizados, 
 El proyecto declara UserSecretsId y configura connection string sin contraseña en appsettings.json. backend/.env.example existe y está versionado, pero contiene valores de ejemplo/placeholders además de los nombres; el requisito pide estrictamente solo nombres sin valores. backend/.env está excluido por el .gitignore raíz. El frontend usa VITE_API_URL en su .env.local ignorado. No existe frontend/.env.example. La configuración de Vite solo debe contener la URL pública del API: cualquier variable VITE_* queda disponible en el navegador y no puede contener secretos.
 HACER:dejar en backend/.env.example solo las claves (por ejemplo, DB_PASSWORD=) y agregar frontend/.env.example con VITE_API_URL=; documentar cómo configurar User Secrets en desarrollo y las variables de entorno en despliegue, y comprobar que claves, contraseñas y archivos locales no se incorporen al control de versiones. No colocar JWT key ni credenciales en variables VITE_*.
 
+
+
+
+
+
+chat 1 task 6
+Context: ASP.NET Core API (backend/) + React/Vite frontend (frontend/). No code changes in this task, config and docs only.
+
+1. backend/.env.example: keep only the variable names, no values (e.g. DB_PASSWORD=).
+2. Create frontend/.env.example with only VITE_API_URL=
+3. Document in the README how to set up User Secrets for development and how to set environment variables for deployment.
+4. Check that .env, .env.local and any file with real secrets are covered by .gitignore, and that none of them are currently tracked by git (use git ls-files). If one is tracked, tell me, don't delete anything.
+5. Confirm no JWT key or credentials are used in any VITE_* variable.
+
+Don't touch application code. Tell me which files you changed.
+___________________________________________________________________
+
+chat 2 (tasks 1 and 5)
+
+Context: ASP.NET Core API, EF Core + PostgreSQL, controllers with [ApiController].
+Work only on Alumnos (AlumnosController + its service/DTOs). Don't touch other entities.
+
+1. Make sure it has 5 endpoints: list, detail, create, update, delete.
+2. Keep the soft delete (Activo=false). On success, DELETE returns 204 NoContent.
+3. Add declarative validation ([Required], [StringLength], etc.) to Alumno DTOs.
+4. Add global exception handling with ProblemDetails: log the detail server-side,
+   return a safe response with no stack trace in production.
+   Keep the existing 400/404/409 domain codes.
+
+Build the project when done and tell me which files you changed. Don't refactor anything else.
+
+___________________________________________________________________
+
+
+chat 3 - task 2 - entity limits + migration
+Context: ASP.NET Core API, EF Core code-first, PostgreSQL.
+
+1. Review all entities: add [Required] and [MaxLength]/[StringLength] to bounded string fields (names, document number, email, etc.). Use Data Annotations only, no Fluent API for this.
+2. Review types and nullability so they match the business rules (non-nullable where the field is mandatory).
+3. Before generating the migration, check if existing dev data would violate the new limits and tell me.
+4. Create ONE new migration (name: AddFieldLimits). Never edit old migrations.
+5. Apply it only to the development database. Check the connection string first and stop if it doesn't look like dev.
+
+Show me the generated migration and the list of changed entities. Don't refactor anything else.
+
+
+chat 4 task 4 - identity
+
+Context: ASP.NET Core API with JWT Bearer auth. Users are a custom Usuario entity, passwords hashed with BCrypt, role goes in the token. Initial accounts come from a seed, and creating a Docente creates its user via an admin operation. ASP.NET Core Identity is not used.
+
+Goal: migrate to ASP.NET Core Identity (IdentityUser/IdentityRole or derived classes), keep JWT for request authentication, and do NOT lose access for existing users.
+
+STEP 1, PLAN ONLY (don't change any code yet):
+Write a plan covering: the new user/role classes and how Usuario's fields and the Docente→Usuario relation map to them; how login, seed and Docente creation move to UserManager/SignInManager; how to migrate existing users keeping their ids and BCrypt hashes (proposal: a custom IPasswordHasher that verifies old BCrypt hashes and rehashes to the Identity format on first successful login); the EF migration steps; and the risks.
+No public registration endpoint: users are only created by the admin operation.
+
+Stop and wait for my confirmation.
+
+STEP 2 (only after I confirm): implement the plan, build, and tell me which files changed.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 FRONTEND:
 
 1_ Tailwind

@@ -160,6 +160,17 @@ UsuariosIniciales.Crear(app.Services, app.Configuration);
 
 
 // Configure the HTTP request pipeline.
+app.UseExceptionHandler(errorApp => errorApp.Run(async context => {
+  Exception? exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+  app.Logger.LogError(exception, "Unhandled exception while processing {Method} {Path}", context.Request.Method, context.Request.Path);
+
+  await Results.Problem(
+      statusCode: StatusCodes.Status500InternalServerError,
+      title: "An unexpected error occurred.",
+      detail: app.Environment.IsDevelopment() ? exception?.Message : "An unexpected error occurred.")
+    .ExecuteAsync(context);
+}));
+
 app.MapOpenApi();
 
 app.UseSwaggerUI(options =>
