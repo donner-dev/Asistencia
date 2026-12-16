@@ -22,7 +22,7 @@ export function ReportesPage() {
 
   useEffect(() => {
     if (!user) return undefined;
-    api.getReporteResumen(user.token, `${yearFilter}-01-01`, `${yearFilter}-12-31`)
+    api.getReporteResumen(`${yearFilter}-01-01`, `${yearFilter}-12-31`)
       .then(setResumenBackend)
       .catch(() => setResumenBackend(null));
     return undefined;

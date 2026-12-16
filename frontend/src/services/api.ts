@@ -1,11 +1,15 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-let onUnauthorized = null;
+import type { Usuario } from '../types';
 
-export function setOnUnauthorized(callback) {
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+let onUnauthorized: (() => void) | null = null;
+
+type ApiError = Error & { status?: number; errors?: Record<string, string | string[]> };
+
+export function setOnUnauthorized(callback: (() => void) | null) {
   onUnauthorized = callback;
 }
 
-function normalizeProfile(profile) {
+function normalizeProfile(profile: any): Usuario {
   return {
     usuarioId: profile.usuarioId ?? profile.UsuarioId,
     nombre: profile.nombre ?? profile.Nombre,
@@ -16,7 +20,7 @@ function normalizeProfile(profile) {
   };
 }
 
-async function request(path, options = {}) {
+async function request(path: string, options: any = {}) {
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
@@ -40,7 +44,7 @@ async function request(path, options = {}) {
       onUnauthorized?.();
     }
     const message = data && (data.message || data.Message || data.title);
-    const error = new Error(message || `Error ${response.status} al comunicarse con el servidor.`);
+    const error = new Error(message || `Error ${response.status} al comunicarse con el servidor.`) as ApiError;
     error.status = response.status;
     error.errors = data && (data.errors || data.Errors);
     throw error;

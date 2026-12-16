@@ -8,10 +8,12 @@ import {
   UserX,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { FormMessage } from '../components/FormMessage';
 import { HelpBanner } from '../components/HelpBanner';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
+import { useSubmit } from '../hooks/useSubmit';
 import { CURSOS, getTodayStr } from '../data/mockData';
 
 export function PreceptorPage() {
@@ -38,6 +40,7 @@ export function PreceptorPage() {
   // Modal para Retiro con motivo obligatorio
   const [retiroModal, setRetiroModal] = useState(null);
   const [motivoRetiro, setMotivoRetiro] = useState('');
+  const retiroSubmit = useSubmit();
 
   // Modal para resolver inconsistencia
   const [incModal, setIncModal] = useState(null);
@@ -122,18 +125,19 @@ export function PreceptorPage() {
   const confirmarRetiro = async (e) => {
     e.preventDefault();
     if (!motivoRetiro.trim()) return;
-    const res = await registrarRetiro({
-      alumnoId: retiroModal.alumnoId,
-      fecha,
-      horaRetiro: new Date().toTimeString().slice(0, 8),
-      motivo: motivoRetiro.trim(),
+    await retiroSubmit.run(async () => {
+      const result = await registrarRetiro({
+        alumnoId: retiroModal.alumnoId,
+        fecha,
+        horaRetiro: new Date().toTimeString().slice(0, 8),
+        motivo: motivoRetiro.trim(),
+      });
+      if (result.ok) {
+        showToast(`Retiro registrado para ${retiroModal.nombre} ${retiroModal.apellido}.`);
+        setRetiroModal(null);
+      }
+      return result;
     });
-    if (res.ok) {
-      showToast(`Retiro registrado para ${retiroModal.nombre} ${retiroModal.apellido}.`);
-      setRetiroModal(null);
-    } else {
-      showToast(res.error, 'warn');
-    }
   };
 
   const alumnosDelCurso = useMemo(() => {
@@ -185,6 +189,7 @@ export function PreceptorPage() {
         </div>
       </div>
 
+      <FormMessage success={retiroSubmit.success ? 'Retiro registrado correctamente.' : false} />
       <HelpBanner text="Paso 1: Elegí un curso. Paso 2: Tocá 'Marcar todos Presentes' y luego ajustá solo los ausentes o quienes llegaron tarde." />
 
       {esRetroactiva && (
@@ -467,6 +472,7 @@ export function PreceptorPage() {
               Para marcar un alumno como Retirado es obligatorio indicar el motivo.
             </p>
             <form onSubmit={confirmarRetiro}>
+              <FormMessage error={retiroSubmit.error} />
               <div className="field">
                 <label htmlFor="motivo-retiro">Motivo del retiro</label>
                 <input
@@ -487,8 +493,8 @@ export function PreceptorPage() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Confirmar retiro
+                <button type="submit" className="btn btn-primary" disabled={retiroSubmit.isSubmitting}>
+                  {retiroSubmit.isSubmitting ? 'Guardando...' : 'Confirmar retiro'}
                 </button>
               </div>
             </form>

@@ -10,12 +10,13 @@ import {
   updatePendingSync,
 } from '../services/offlineDb';
 import { useAuth } from './AuthContext';
+import type { Alumno, Asistencia, Clase, Docente } from '../types';
 
-const AppDataContext = createContext(null);
+const AppDataContext = createContext<any>(null);
 const newOperationId = () => crypto.randomUUID();
 const nowUtc = () => new Date().toISOString();
 
-function normalizeAlumno(value) {
+function normalizeAlumno(value: any): Alumno {
   return {
     alumnoId: value.alumnoId ?? value.AlumnoId,
     dni: value.dni ?? value.Dni,
@@ -27,7 +28,7 @@ function normalizeAlumno(value) {
   };
 }
 
-function normalizeAsignacion(value) {
+function normalizeAsignacion(value: any): Clase {
   return {
     id: value.id ?? value.Id ?? value.asignacionMateriaId ?? value.AsignacionMateriaId,
     asignacionMateriaId: value.asignacionMateriaId ?? value.AsignacionMateriaId ?? value.id ?? value.Id,
@@ -40,7 +41,7 @@ function normalizeAsignacion(value) {
   };
 }
 
-function normalizeAsistencia(value, fecha) {
+function normalizeAsistencia(value: any, fecha: string): Asistencia {
   return {
     id: value.id ?? value.Id ?? `${value.alumnoId ?? value.AlumnoId}-${fecha}`,
     alumnoId: value.alumnoId ?? value.AlumnoId,
@@ -89,14 +90,14 @@ function retryDelayMs(intentos) {
   return [5000, 15000, 30000, 60000][Math.min(intentos, 3)];
 }
 
-export function AppDataProvider({ children }) {
+export function AppDataProvider({ children }: { children: any }) {
   const { user, loading } = useAuth();
-  const [alumnos, setAlumnos] = useState([]);
-  const [docentes, setDocentes] = useState([]);
-  const [materias, setMaterias] = useState([]);
-  const [asignaciones, setAsignaciones] = useState([]);
-  const [asistenciasDiarias, setAsistenciasDiarias] = useState([]);
-  const [asistenciasClase, setAsistenciasClase] = useState([]);
+  const [alumnos, setAlumnos] = useState<Alumno[]>([]);
+  const [docentes, setDocentes] = useState<Docente[]>([]);
+  const [materias, setMaterias] = useState<any[]>([]);
+  const [asignaciones, setAsignaciones] = useState<Clase[]>([]);
+  const [asistenciasDiarias, setAsistenciasDiarias] = useState<Asistencia[]>([]);
+  const [asistenciasClase, setAsistenciasClase] = useState<Asistencia[]>([]);
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -547,4 +548,4 @@ export function AppDataProvider({ children }) {
   );
 }
 
-export function useAppData() { return useContext(AppDataContext); }
+export function useAppData(): any { return useContext(AppDataContext); }

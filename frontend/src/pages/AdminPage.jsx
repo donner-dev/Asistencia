@@ -1,7 +1,9 @@
 import { Edit2, Plus, Search, Trash2, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { FormMessage } from '../components/FormMessage';
 import { HelpBanner } from '../components/HelpBanner';
 import { useAppData } from '../context/AppDataContext';
+import { useSubmit } from '../hooks/useSubmit';
 import { CURSOS } from '../data/mockData';
 
 const EMPTY_ALUMNO = {
@@ -42,6 +44,9 @@ export function AdminPage() {
   const [docenteEditId, setDocenteEditId] = useState(null);
   const [busquedaDocente, setBusquedaDocente] = useState('');
   const [asignacionModal, setAsignacionModal] = useState(false);
+  const alumnoSubmit = useSubmit();
+  const docenteSubmit = useSubmit();
+  const asignacionSubmit = useSubmit();
   const [nuevaAsig, setNuevaAsig] = useState({
     curso: 1,
     materiaId: 1,
@@ -77,12 +82,14 @@ export function AdminPage() {
       showToast('Completá DNI, nombre y apellido.', 'warn');
       return;
     }
-    await guardarAlumno({
-      ...alumnoModal,
-      dni: Number(alumnoModal.dni),
-      curso: Number(alumnoModal.curso),
+    await alumnoSubmit.run(async () => {
+      await guardarAlumno({
+        ...alumnoModal,
+        dni: Number(alumnoModal.dni),
+        curso: Number(alumnoModal.curso),
+      });
+      setAlumnoModal(null);
     });
-    setAlumnoModal(null);
   };
 
   const handleAddDocente = async (e) => {
@@ -95,7 +102,7 @@ export function AdminPage() {
       showToast('La contraseña debe tener al menos 8 caracteres.', 'warn');
       return;
     }
-    try {
+    await docenteSubmit.run(async () => {
       if (docenteEditId) {
         await actualizarDocente(docenteEditId, {
           nombre: nuevoDocente.nombre,
@@ -111,23 +118,23 @@ export function AdminPage() {
       setNuevoDocente({ nombre: '', apellido: '', email: '', password: '' });
       setDocenteEditId(null);
       setDocenteFormOpen(false);
-    } catch (error) {
-      showToast(`No se pudo crear el docente: ${error.message}`, 'warn');
-    }
+    });
   };
 
   const handleAddAsignacion = async (e) => {
     e.preventDefault();
-    const res = await agregarAsignacion({
-      curso: Number(nuevaAsig.curso),
-      materiaId: Number(nuevaAsig.materiaId),
-      docenteId: Number(nuevaAsig.docenteId),
+    await asignacionSubmit.run(async () => {
+      const result = await agregarAsignacion({
+        curso: Number(nuevaAsig.curso),
+        materiaId: Number(nuevaAsig.materiaId),
+        docenteId: Number(nuevaAsig.docenteId),
+      });
+      if (result.ok) {
+        showToast('Asignación creada.');
+        setAsignacionModal(false);
+      }
+      return result;
     });
-    if (!res.ok) showToast(res.error, 'warn');
-    else {
-      showToast('Asignación creada.');
-      setAsignacionModal(false);
-    }
   };
 
   return (
@@ -176,6 +183,7 @@ export function AdminPage() {
 
       {tab === 'alumnos' && (
         <div className="card">
+          <FormMessage success={alumnoSubmit.success ? 'Alumno guardado correctamente.' : false} />
           <div
             style={{
               display: 'flex',
@@ -320,7 +328,9 @@ export function AdminPage() {
                 onChange={(e) => setBusquedaDocente(e.target.value)}
               />
             </div>
+            <FormMessage success={docenteSubmit.success ? 'Cambios de docente guardados correctamente.' : false} />
             {docenteFormOpen && <form onSubmit={handleAddDocente} style={{ marginBottom: 16 }}>
+              <FormMessage error={docenteSubmit.error} />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <input
                   className="input"
@@ -355,8 +365,8 @@ export function AdminPage() {
                    required={!docenteEditId}
                 />
               </div>
-              <button type="submit" className="btn btn-primary" style={{ marginTop: 8, whiteSpace: 'nowrap' }}>
-                <UserPlus size={16} /> {docenteEditId ? 'Guardar cambios' : 'Agregar docente'}
+              <button type="submit" className="btn btn-primary" style={{ marginTop: 8, whiteSpace: 'nowrap' }} disabled={docenteSubmit.isSubmitting}>
+                <UserPlus size={16} /> {docenteSubmit.isSubmitting ? 'Guardando...' : docenteEditId ? 'Guardar cambios' : 'Agregar docente'}
               </button>
             </form>}
 
@@ -420,6 +430,7 @@ export function AdminPage() {
 
       {tab === 'asignaciones' && (
         <div className="admin-wide-card card">
+          <FormMessage success={asignacionSubmit.success ? 'Asignación creada correctamente.' : false} />
           <div className="section-heading">
             <div>
               <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Asignaciones de curso, materia y docente</h2>
@@ -475,10 +486,11 @@ export function AdminPage() {
           <div className="modal-card">
             <h3 style={{ marginTop: 0 }}>Nueva asignación</h3>
             <form onSubmit={handleAddAsignacion}>
+              <FormMessage error={asignacionSubmit.error} />
               <div className="field"><label>Curso</label><select className="select" value={nuevaAsig.curso} onChange={(e) => setNuevaAsig({ ...nuevaAsig, curso: e.target.value })}>{CURSOS.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></div>
               <div className="field"><label>Materia</label><select className="select" value={nuevaAsig.materiaId} onChange={(e) => setNuevaAsig({ ...nuevaAsig, materiaId: e.target.value })}>{materias.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></div>
               <div className="field"><label>Docente</label><select className="select" value={nuevaAsig.docenteId} onChange={(e) => setNuevaAsig({ ...nuevaAsig, docenteId: e.target.value })}>{docentes.filter((d) => d.activo).map((d) => <option key={d.id} value={d.id}>{d.apellido}, {d.nombre}</option>)}</select></div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button type="button" className="btn btn-secondary" onClick={() => setAsignacionModal(false)}>Cancelar</button><button type="submit" className="btn btn-primary">Asignar</button></div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button type="button" className="btn btn-secondary" onClick={() => setAsignacionModal(false)}>Cancelar</button><button type="submit" className="btn btn-primary" disabled={asignacionSubmit.isSubmitting}>{asignacionSubmit.isSubmitting ? 'Guardando...' : 'Asignar'}</button></div>
             </form>
           </div>
         </div>
@@ -491,6 +503,7 @@ export function AdminPage() {
               {alumnoModal.alumnoId ? 'Editar alumno' : 'Nuevo alumno'}
             </h3>
             <form onSubmit={handleSaveAlumno}>
+              <FormMessage error={alumnoSubmit.error} />
               <div className="field">
                 <label>DNI (sin puntos)</label>
                 <input
@@ -558,8 +571,8 @@ export function AdminPage() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Guardar
+                <button type="submit" className="btn btn-primary" disabled={alumnoSubmit.isSubmitting}>
+                  {alumnoSubmit.isSubmitting ? 'Guardando...' : 'Guardar'}
                 </button>
               </div>
             </form>

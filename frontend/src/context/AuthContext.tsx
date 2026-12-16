@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api, setOnUnauthorized } from '../services/api';
+import type { Usuario } from '../types';
 
-const AuthContext = createContext(null);
+const AuthContext = createContext<any>(null);
 const STORAGE_KEY = 'auth_user';
 
-function readStoredUser() {
+function readStoredUser(): Usuario | null {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
   } catch (error) {
@@ -13,8 +14,8 @@ function readStoredUser() {
   }
 }
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(readStoredUser);
+export function AuthProvider({ children }: { children: any }) {
+  const [user, setUser] = useState<Usuario | null>(readStoredUser);
   const [loading, setLoading] = useState(true);
 
   const clearUser = useCallback(() => {
