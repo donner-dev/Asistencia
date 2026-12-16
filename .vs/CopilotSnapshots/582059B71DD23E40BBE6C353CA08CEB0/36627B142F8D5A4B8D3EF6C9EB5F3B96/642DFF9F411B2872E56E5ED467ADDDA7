@@ -1,4 +1,4 @@
-GUIA REACT 2 - CONFIGURACION ACTUAL Y ESTABLE
+﻿GUIA REACT 2 - CONFIGURACION ACTUAL Y ESTABLE
 
 IMPORTANTE: configuracion definitiva
 -------------------------------------
@@ -267,13 +267,9 @@ Contenido:
 
   VITE_API_URL=http://localhost:5000
 
-El frontend usa `http://localhost:5000` como valor predeterminado si esta variable no está definida. Solo al ejecutar la API desde Visual Studio, configurar explícitamente `VITE_API_URL=http://localhost:5213`.
-
 Iniciar:
 
   npm run dev
-
-La configuración de Vite excluye `.vs` del watcher para evitar errores `EBUSY` por los índices bloqueados de Visual Studio.
 
 Abrir normalmente:
 
@@ -373,19 +369,3 @@ URLs:
 - No editar la indentacion de docker-compose.yml sin validar con `docker compose ... config`.
 
 Para produccion se podra unificar React y API bajo un dominio, pero eso es una configuracion posterior. Esta guia prioriza una configuracion local reproducible y estable.
-
-16. Recuperar o cargar datos masivamente
-----------------------------------------
-Las migraciones no contienen los 98 alumnos ni los 33 docentes. Para cargar una copia real usar
-`backend\importar-datos.ps1` con CSV propios, nunca datos inventados. Los encabezados requeridos son:
-
-  alumnos.csv: dni,nombre,apellido,fechaNacimiento,curso
-  docentes.csv: nombre,apellido,email,password
-  asignaciones.csv: curso,materiaId,docenteId (o docenteEmail)
-  asistencias.csv: alumnoId (o alumnoDni),fecha,estado,horaIngreso,observacion
-
-Ejemplo desde la raiz:
-
-  powershell -ExecutionPolicy Bypass -File .\backend\importar-datos.ps1 -AdminEmail admin@palmira.edu.ar -AdminPassword CONTRASENA -AlumnosCsv .\alumnos.csv -DocentesCsv .\docentes.csv -AsignacionesCsv .\asignaciones.csv
-
-El script usa los endpoints existentes, informa errores fila por fila y no borra registros anteriores. Primero hacer una copia de seguridad de AsistenciaDb.

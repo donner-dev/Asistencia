@@ -1,0 +1,350 @@
+﻿GUIA REACT 2 - CONFIGURACION ACTUAL Y ESTABLE
+
+Objetivo de esta guia
+---------------------
+Esta configuracion usa una sola base de datos real:
+
+  PostgreSQL local de Windows
+  Base: AsistenciaDb
+
+Docker NO crea PostgreSQL y NO crea appdb. Docker ejecuta solamente la API .NET.
+React se ejecuta con Vite y se comunica con la API por HTTP.
+
+Arquitectura de trabajo
+-----------------------
+
+  PostgreSQL local (Windows:5432)
+		  ^
+		  | host.docker.internal:5432
+		  |
+  API .NET dentro de Docker (localhost:5000)
+		  ^
+		  | HTTP + JSON
+		  |
+  React/Vite (localhost:5173)
+
+No se deben iniciar dos APIs al mismo tiempo. Para esta guia se usa la API en Docker.
+
+1. Programas que deben estar abiertos
+--------------------------------------
+
+Necesarios para trabajar:
+
+- PostgreSQL local ejecutandose como servicio de Windows.
+- Docker Desktop ejecutandose.
+- Una terminal para Docker.
+- Otra terminal para React.
+- Navegador.
+
+No es necesario dejar abierto pgAdmin. Se puede cerrar despues de comprobar la base.
+Visual Studio tampoco es necesario para ejecutar la API con esta guia. Se puede usar para editar
+el codigo y, si se quiere, para ejecutar comandos, pero no se debe iniciar la API desde Visual
+Studio mientras la API de Docker este activa.
+
+2. Comprobar PostgreSQL y la base correcta
+------------------------------------------
+
+Abrir pgAdmin y conectarse al servidor local:
+
+- Host: localhost
+- Port: 5432
+- User: postgres
+- Database: AsistenciaDb
+
+Comprobar que aparecen las tablas esperadas, por ejemplo Docentes y Usuarios.
+Que pgAdmin muestre docentes confirma que AsistenciaDb contiene datos.
+
+Tambien se puede comprobar que el servicio de Windows esta activo desde PowerShell:
+
+  Get-Service postgresql-x64-18
+
+Si esta detenido:
+
+  Start-Service postgresql-x64-18
+
+No ejecutar comandos que creen appdb. La base correcta es AsistenciaDb.
+
+3. Configurar la contrasena para Docker
+----------------------------------------
+
+Debe existir este archivo exacto:
+
+  C:\Users\Daniel\Desktop\backend\Asistencia\backend\.env
+
+Importante:
+- .env es un archivo, no una carpeta.
+- No es backend\\.env\\.env.example.
+- No agregar .env al proyecto de Visual Studio.
+- El archivo esta ignorado por Git y no debe subirse al repositorio.
+
+Contenido del archivo .env (una sola linea):
+
+  DB_PASSWORD=LA_CONTRASENA_REAL_DE_POSTGRES
+
+No poner espacios alrededor del signo igual.
+No escribir comillas salvo que la contrasena realmente las necesite.
+
+4. Confirmar la configuracion actual
+-------------------------------------
+
+El archivo backend\\docker-compose.yml debe tener un unico servicio llamado webapi.
+No debe contener postgres, POSTGRES_DB, appdb ni postgres_data.
+
+La API usa dentro de Docker:
+
+  Host=host.docker.internal
+  Port=5432
+  Database=AsistenciaDb
+  Username=postgres
+  Password=DB_PASSWORD
+
+La API usa localmente desde las herramientas EF:
+
+  Host=localhost
+  Port=5432
+  Database=AsistenciaDb
+  Username=postgres
+
+Son dos nombres de host para llegar al mismo PostgreSQL local desde lugares distintos.
+
+5. Aplicar migraciones desde Windows
+-------------------------------------
+
+Este paso no necesita Docker. Desde la raiz del repositorio:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia
+
+La API local usa User Secrets. Comprobar que existe la conexion correcta:
+
+  dotnet user-secrets list --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Debe aparecer una entrada ConnectionStrings:Asistencia cuyo Database sea AsistenciaDb.
+Si hace falta configurarla:
+
+  dotnet user-secrets set "ConnectionStrings:Asistencia" "Host=localhost;Port=5432;Database=AsistenciaDb;Username=postgres;Password=LA_CONTRASENA_REAL" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Aplicar migraciones:
+
+  dotnet ef database update --project .\backend\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj --startup-project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+El mensaje correcto es:
+
+  Database is already up to date.
+
+Eso significa que las migraciones ya estan aplicadas en AsistenciaDb. No significa que se haya
+creado otra base.
+
+6. Arrancar la API en Docker
+-----------------------------
+
+Primero abrir Docker Desktop y esperar que indique que el motor esta iniciado.
+
+Desde la raiz del repositorio:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia
+  docker compose --env-file .\backend\.env -f .\backend\docker-compose.yml up -d --build
+
+Comprobar que el contenedor esta activo:
+
+  docker compose -f .\backend\docker-compose.yml ps
+
+Debe aparecer webapi con estado running o Up.
+
+Ver los logs si hay un problema:
+
+  docker compose -f .\backend\docker-compose.yml logs -f webapi
+
+Para detener la API:
+
+  docker compose -f .\backend\docker-compose.yml down
+
+Este comando NO borra AsistenciaDb porque la base esta en PostgreSQL local.
+
+7. Probar Swagger de la API correcta
+------------------------------------
+
+La API de Docker escucha en el puerto 5000.
+Abrir exactamente:
+
+  http://localhost:5000/swagger
+
+El documento OpenAPI directo es:
+
+  http://localhost:5000/openapi/v1.json
+
+No usar localhost:5213 cuando la API se esta ejecutando en Docker.
+El puerto 5213 es el perfil http de Visual Studio y pertenece a otra forma de ejecutar la API.
+
+Si Swagger muestra Failed to fetch:
+
+1. Comprobar que Docker Desktop esta abierto.
+2. Ejecutar docker compose ps.
+3. Ejecutar docker compose logs --tail 100 webapi.
+4. Abrir http://localhost:5000/openapi/v1.json directamente.
+5. Confirmar que no se inicio tambien la API desde Visual Studio.
+
+8. Probar login en Swagger
+--------------------------
+
+En Swagger ejecutar:
+
+  POST /api/auth/login
+
+Usar un usuario Seed existente, por ejemplo el configurado en User Secrets.
+La respuesta debe incluir token.
+
+Pulsar Authorize y escribir:
+
+  Bearer EL_TOKEN_RECIBIDO
+
+Despues se pueden probar endpoints protegidos.
+
+Roles esperados:
+
+- Admin: administracion y operaciones autorizadas.
+- Preceptor: entradas diarias, retiros y marcar presentes.
+- Docente: asistencia de clase, solamente Presente o Ausente.
+
+El retiro es exclusivo de Admin/Preceptor y necesita motivo.
+Marcar presentes del Preceptor no es lo mismo que pasar asistencia de aula del Docente.
+
+9. Arrancar React
+------------------
+
+Abrir una segunda terminal. Ejecutar:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\frontend
+  npm ci
+
+Crear este archivo:
+
+  C:\Users\Daniel\Desktop\backend\Asistencia\frontend\.env.local
+
+Contenido:
+
+  VITE_API_URL=http://localhost:5000
+
+Luego iniciar Vite:
+
+  npm run dev
+
+Abrir la direccion que muestre Vite, normalmente:
+
+  http://localhost:5173
+
+React ahora consume la API de Docker en localhost:5000.
+Si se modifica .env.local, detener y volver a iniciar npm run dev.
+
+10. Probar la aplicacion completa
+---------------------------------
+
+Orden de prueba:
+
+1. PostgreSQL local esta activo.
+2. Docker Desktop esta activo.
+3. API Docker esta Up.
+4. http://localhost:5000/openapi/v1.json responde JSON.
+5. React esta activo en http://localhost:5173.
+6. Abrir la pantalla de login.
+7. Iniciar sesion como Admin.
+8. Confirmar el panel de Admin.
+9. Cerrar sesion e iniciar como Preceptor.
+10. Confirmar entradas diarias, retiros y marcar presentes.
+11. Cerrar sesion e iniciar como Docente.
+12. Confirmar planilla de clase y estados Presente/Ausente.
+13. Usar pgAdmin para comprobar que las operaciones cambiaron AsistenciaDb.
+
+11. Editar React y ver cambios
+------------------------------
+
+Con npm run dev activo, editar cualquier archivo dentro de frontend/src.
+Vite aplica Hot Module Replacement:
+
+- Guardar el archivo.
+- Volver al navegador.
+- El cambio aparece automaticamente.
+
+Si no aparece:
+
+- Recargar con Ctrl+F5.
+- Revisar la terminal de Vite.
+- No ejecutar npm run build para cada cambio.
+
+Para comprobar que el frontend compila:
+
+  npm run build
+
+Para revisar estilo y errores disponibles:
+
+  npm run lint
+
+12. Probar CRUD y sincronizacion
+--------------------------------
+
+CRUD desde los paneles:
+
+- Admin puede probar altas, bajas y operaciones administrativas disponibles.
+- Las operaciones deben reflejarse en la pantalla y en AsistenciaDb.
+- Revisar Network en DevTools para ver URL, metodo HTTP, status y respuesta JSON.
+
+Sincronizacion offline:
+
+1. Abrir DevTools, pestaña Network.
+2. Activar Offline.
+3. Registrar un cambio permitido.
+4. Confirmar que la UI cambia y que la operacion queda pendiente.
+5. Desactivar Offline.
+6. Esperar la sincronizacion.
+7. Confirmar respuesta aplicada o yaaplicado.
+8. Consultar PostgreSQL y verificar una sola fila, sin duplicados.
+
+La sincronizacion de entradas diarias corresponde a Admin/Preceptor.
+La sincronizacion de planillas de clase corresponde a Admin/Docente.
+
+13. Comandos diarios resumidos
+-------------------------------
+
+Terminal 1, desde la raiz:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia
+  docker compose --env-file .\backend\.env -f .\backend\docker-compose.yml up -d
+
+Terminal 2:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\frontend
+  npm run dev
+
+Navegador:
+
+  http://localhost:5173
+
+Swagger:
+
+  http://localhost:5000/swagger
+
+14. Como se desplegara mas adelante
+------------------------------------
+
+Para desarrollo se mantienen dos procesos porque React necesita Vite para actualizar la pantalla
+al guardar archivos y la API necesita ejecutarse aparte.
+
+Para produccion se puede unificar el acceso bajo un solo dominio:
+
+  navegador -> servidor web -> archivos React y API
+
+Eso se hara con una imagen final que compile React, publique sus archivos estaticos y ejecute o
+redirija a la API. No se debe cambiar ahora la base de datos local ni agregar appdb para preparar
+ese despliegue. Primero hay que terminar y probar CRUD, roles y sincronizacion en esta configuracion.
+
+15. Regla principal para no desconfigurar nada
+-----------------------------------------------
+
+No ejecutar:
+
+  docker compose ... up -d postgres
+
+Ese servicio ya no existe y PostgreSQL NO esta en Docker.
+
+No cambiar Database=AsistenciaDb por appdb.
+No ejecutar simultaneamente la API de Visual Studio y la API de Docker.
+Para esta guia, la API oficial de trabajo es la del contenedor en localhost:5000.

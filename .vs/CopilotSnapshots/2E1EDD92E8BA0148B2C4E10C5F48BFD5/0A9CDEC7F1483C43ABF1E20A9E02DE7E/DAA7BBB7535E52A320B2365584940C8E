@@ -1,0 +1,94 @@
+﻿FASE 7 - GUÍA PARA TERMINAR
+
+IMPLEMENTADO EN BACKEND
+- POST /api/Asistencia/sync/entradas-diarias
+- POST /api/Asistencia/sync/planillas-clase
+- SyncUUID persistido en entrada diaria y asistencia de clase.
+- Índices únicos de SyncUUID.
+- Procesamiento elemento por elemento sin abortar todo el lote.
+- Idempotencia: repetir el mismo operacionId devuelve yaaplicado.
+- Last-write-wins usando UpdatedAtUtc y ModificadoEn.
+- Respuesta por elemento: aplicado, yaaplicado, ignoradoservidormasnuevo, rechazado o conflicto.
+- Entradas exclusivas de Admin/Preceptor.
+- Planillas exclusivas de Docente/Admin.
+- Retiros y estados heredados protegidos en sincronización.
+
+1. Aplicar migración
+Desde PowerShell, en la raíz de la solución:
+dotnet ef database update --project .\backend\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj --startup-project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+Si Visual Studio ya tiene PostgreSQL corriendo, puede usar también Package Manager Console:
+Update-Database -Project Asistencia_DataAccessLayer -StartupProject Asistencia_PresentationLayer
+
+2. Ejecutar API
+Iniciar el proyecto Asistencia.Api desde Visual Studio o:
+dotnet run --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+Obtener un token desde /api/Auth/login y usar Authorize en Swagger.
+
+3. Prueba A - entrada diaria nueva
+POST /api/Asistencia/sync/entradas-diarias
+Usar rol Preceptor o Admin. Body:
+[
+  {
+	"operacionId": "550e8400-e29b-41d4-a716-446655440000",
+	"alumnoId": 3,
+	"fecha": "2026-12-11",
+	"estado": "Tardanza",
+	"horaIngreso": "13:25:00",
+	"observacion": "Carga offline",
+	"updatedAtUtc": "2026-12-11T16:20:00Z"
+  }
+]
+Verificar resultado aplicado y una sola entrada en la base.
+
+4. Prueba B - idempotencia
+Enviar exactamente el mismo lote otra vez.
+Verificar resultado yaaplicado y que no se duplique ni se cambie el registro.
+
+5. Prueba C - lote mixto
+Enviar dos o más entradas en una sola petición: una válida, una con alumno inexistente y una tardanza sin horaIngreso.
+Verificar que la válida aparece aplicada y las inválidas aparecen rechazado.
+
+6. Prueba D - last-write-wins
+Reenviar con otro operacionId y un UpdatedAtUtc anterior al registro actual.
+Verificar ignoradoservidormasnuevo.
+Reenviar con timestamp posterior.
+Verificar aplicado y los datos nuevos.
+
+7. Prueba E - conflicto de timestamp igual
+Enviar dos payloads diferentes con exactamente el mismo UpdatedAtUtc sobre el mismo alumno y fecha.
+Verificar conflicto en lugar de sobrescritura silenciosa.
+
+8. Prueba F - planilla docente
+POST /api/Asistencia/sync/planillas-clase con rol Docente o Admin:
+[
+  {
+	"operacionId": "550e8400-e29b-41d4-a716-446655440001",
+	"alumnoId": 3,
+	"asignacionMateriaId": 1,
+	"fecha": "2026-12-11",
+	"estado": "Ausente",
+	"observacion": "No estaba en aula",
+	"updatedAtUtc": "2026-12-11T16:25:00Z"
+  }
+]
+Verificar aplicado y repetir para comprobar yaaplicado.
+
+9. Pruebas de seguridad
+- Docente intentando sincronizar entradas diarias: 403.
+- Preceptor intentando sincronizar planillas: 403.
+- Docente intentando modificar una asignación ajena: rechazado o 403 según rol autorizado.
+- Retiro enviado dentro de lote no se acepta como estado de planilla.
+
+10. Pendiente en frontend
+El backend queda listo, pero React/PWA aún debe implementar:
+- Persistencia IndexedDB con OperacionPendiente.
+- Eventos online/offline.
+- Cola que conserva operaciones hasta confirmación.
+- Reintentos con espera de 5 s, 15 s, 30 s y 1 min.
+- Reintentos al recargar PWA o recuperar conexión.
+- Service Worker mínimo network-first para APIs y cache de JS/CSS.
+- Eliminación de operaciones solo al recibir aplicado o yaaplicado.
+- Mantener conflicto o rechazado para revisión y mostrar alerta.
+- Actualización visual inmediata antes del envío.
+
+Nota: no es necesario crear una tabla adicional de operaciones. SyncUUID queda persistido en cada registro de asistencia.

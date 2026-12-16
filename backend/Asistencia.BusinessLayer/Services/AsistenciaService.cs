@@ -83,6 +83,25 @@ public sealed class AsistenciaService : IAsistenciaService
         RegistrarRetiroDto dto,
         int usuarioId)
     {
+        if (dto.OperacionId is Guid operacionId)
+        {
+            AsistenciaDiaria? retiroAplicado = _asistenciaRepository.ObtenerEntradaPorSyncUUID(operacionId);
+            if (retiroAplicado is not null)
+            {
+                Alumno? alumnoAplicado = _alumnoRepository.ObtenerPorId(retiroAplicado.AlumnoId);
+                if (alumnoAplicado is null)
+                    return Fallido<AsistenciaResponseDto>(TipoResultado.NoEncontrado, "El alumno no existe o está dado de baja.");
+
+                return ResultadoServicio<AsistenciaResponseDto>.Correcto(new AsistenciaResponseDto
+                {
+                    Id = retiroAplicado.Id,
+                    NombreAlumno = $"{alumnoAplicado.Nombre} {alumnoAplicado.Apellido}",
+                    EstadoFinal = "Retirado",
+                    Mensaje = "El retiro ya estaba registrado."
+                });
+            }
+        }
+
         DateOnly fecha = NormalizarFecha(dto.Fecha);
         Alumno? alumno = _alumnoRepository.ObtenerPorId(dto.AlumnoId);
         if (alumno is null || !alumno.Activo)
@@ -118,6 +137,7 @@ public sealed class AsistenciaService : IAsistenciaService
 
         entrada.HoraRetiro = dto.HoraRetiro;
         entrada.MotivoRetiro = motivo;
+        entrada.SyncUUID = dto.OperacionId;
         entrada.ModificadoEn = _reloj.AhoraUtc();
 
         try
@@ -343,6 +363,7 @@ public sealed class AsistenciaService : IAsistenciaService
             clasesAlumno ??= [];
 
             var inconsistencias = CalcularInconsistencias(entrada, clasesAlumno);
+            var detallesInconsistencia = CalcularDetallesInconsistencia(entrada, clasesAlumno);
 
             return new EntradaAlumnoDto
             {
@@ -353,7 +374,8 @@ public sealed class AsistenciaService : IAsistenciaService
                 HoraRetiro = entrada?.HoraRetiro,
                 MotivoRetiro = entrada?.MotivoRetiro,
                 TieneInconsistencia = inconsistencias.Count > 0,
-                Inconsistencias = inconsistencias
+                Inconsistencias = inconsistencias,
+                DetallesInconsistencia = detallesInconsistencia
             };
         }).ToList());
     }
@@ -380,6 +402,7 @@ public sealed class AsistenciaService : IAsistenciaService
                 AlumnoId = alumno.Id,
                 Fecha = fecha,
                 Estado = EstadoAsistencia.Presente,
+                Observacion = dto.Observacion?.Trim(),
                 Tardanza = false,
                 CargadoPorUsuarioId = usuarioId,
                 CreadoEn = ahora,
@@ -774,6 +797,35 @@ public sealed class AsistenciaService : IAsistenciaService
         };
     }
 
+    private List<InconsistenciaAlumnoDto> CalcularDetallesInconsistencia(
+        AsistenciaDiaria? entrada,
+        IEnumerable<AsistenciaClase> clases)
+    {
+        var detalles = new List<InconsistenciaAlumnoDto>();
+        foreach (AsistenciaClase clase in clases)
+        {
+            string? mensaje = entrada?.HoraRetiro is not null && clase.Estado == EstadoAsistencia.Presente
+                ? "El alumno figura retirado y apareció presente en una clase posterior."
+                : entrada?.Estado is EstadoAsistencia.Ausente or EstadoAsistencia.AusenteJustificado
+                    && clase.Estado == EstadoAsistencia.Presente
+                    ? "El alumno figuraba ausente en la entrada y apareció en clase."
+                    : entrada?.Estado is EstadoAsistencia.Presente or EstadoAsistencia.Tardanza or EstadoAsistencia.TardanzaJustificada
+                        && clase.Estado == EstadoAsistencia.Ausente
+                        ? "El alumno figuraba presente en la entrada y no aparece en clase."
+                        : null;
+
+            if (mensaje is null) continue;
+            AsignacionMateria? asignacion = _asignacionRepository.ObtenerPorIdConDetalle(clase.AsignacionMateriaId);
+            detalles.Add(new InconsistenciaAlumnoDto
+            {
+                AsignacionMateriaId = clase.AsignacionMateriaId,
+                MateriaNombre = asignacion?.Materia.Nombre ?? "Materia no identificada",
+                Mensaje = mensaje
+            });
+        }
+        return detalles;
+    }
+
     private static List<string> CalcularInconsistencias(
         AsistenciaDiaria? entrada,
         IEnumerable<AsistenciaClase> clases)
@@ -859,6 +911,7 @@ public sealed class AsistenciaService : IAsistenciaService
     private static AsistenciaResponseDto Respuesta(int id, Alumno alumno, EstadoAsistencia estado, string mensaje) => new()
     {
         Id = id,
+        AlumnoId = alumno.Id,
         NombreAlumno = $"{alumno.Nombre} {alumno.Apellido}",
         EstadoFinal = estado.ToString(),
         Mensaje = mensaje

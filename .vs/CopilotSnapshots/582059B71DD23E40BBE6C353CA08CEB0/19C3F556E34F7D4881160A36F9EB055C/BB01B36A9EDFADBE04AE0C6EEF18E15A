@@ -1,0 +1,21 @@
+﻿services:
+  webapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: 8080
+       DB_PASSWORD: ${DB_PASSWORD}
+  Jwt__Key: ${JWT_KEY}
+  Jwt__Issuer: ${JWT_ISSUER}
+  Jwt__Audience: ${JWT_AUDIENCE}
+  Jwt__HorasValidez: ${JWT_HORAS_VALIDEZ}
+  Seed__AdminEmail: ${SEED_ADMIN_EMAIL}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD}
+      Seed__PreceptorEmail: ${SEED_PRECEPTOR_EMAIL}
+      Seed__PreceptorPassword: ${SEED_PRECEPTOR_PASSWORD}
+      ConnectionStrings__Asistencia: "Host=host.docker.internal;Port=5432;Database=AsistenciaDb;Username=postgres"

@@ -31,6 +31,7 @@ builder.Services.AddControllers()
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+builder.Services.AddHealthChecks();
 
 string[] frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 if (builder.Environment.IsDevelopment())
@@ -152,6 +153,7 @@ builder.Services.AddScoped<IAsignacionMateriaService, AsignacionMateriaService>(
 builder.Services.AddScoped<IAsistenciaRepository, AsistenciaRepository>();
 builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
 builder.Services.AddScoped<IRelojService, RelojService>();
+builder.Services.AddScoped<IReportesService, ReportesService>();
 var app = builder.Build();
 UsuariosIniciales.Crear(app.Services, app.Configuration);
 //init users superiores, solo si no están hechos ya
@@ -170,5 +172,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 app.Run();

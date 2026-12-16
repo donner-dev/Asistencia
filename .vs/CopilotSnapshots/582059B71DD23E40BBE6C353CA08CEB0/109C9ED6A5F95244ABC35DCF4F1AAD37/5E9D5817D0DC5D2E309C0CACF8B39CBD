@@ -1,0 +1,17 @@
+﻿{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+    "ConnectionStrings": {
+      "Asistencia": "Host=localhost;Port=5432;Database=AsistenciaDb;Username=postgres;Password=admin"
+  },
+  "Cors": {
+    "AllowedOrigins": [
+      "http://localhost:5173"
+    ]
+  },
+  "AllowedHosts": "*"
+}

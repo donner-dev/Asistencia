@@ -1,6 +1,4 @@
-			FASE 7 - GUÍA SIMPLE PARA CONFIGURAR Y PROBAR
-
-OBSOLETA PARA LA CONFIGURACIÓN LOCAL ACTUAL: seguir `guiareact2.txt`. Esta guía es histórica; no ejecutar sus instrucciones de PostgreSQL en Docker ni usar appdb.
+﻿FASE 7 - GUÍA SIMPLE PARA CONFIGURAR Y PROBAR
 
 OBJETIVO EN UNA FRASE
 La fase 7 permite que React guarde cambios cuando no hay internet y los envíe después sin crear duplicados.
@@ -57,34 +55,18 @@ El docker-compose actual crea:
 
 Configurá la conexión ejecutando:
   dotnet user-secrets set "ConnectionStrings:Asistencia" "Host=localhost;Port=5432;Database=appdb;Username=postgres;Password=YourStrongPass@123" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-===========================================
-
-  dotnet user-secrets set "ConnectionStrings:Asistencia" "Host=localhost;Port=5432;Database=appdb;Username=postgres;Password=admin" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
-Successfully saved ConnectionStrings:Asistencia to the secret store.
-=============================================================
 
 Configurá también JWT, porque la API necesita firmar los tokens de login:
-"asistenciacolegiopalmiraplataformasincronizada"
-
-  dotnet user-secrets set "Jwt:Key" "asistenciacolegiopalmiraplataformasincronizada" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
   dotnet user-secrets set "Jwt:Key" "cambiar-por-una-clave-local-de-32-caracteres-o-mas" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
   dotnet user-secrets set "Jwt:Issuer" "Asistencia" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
   dotnet user-secrets set "Jwt:Audience" "AsistenciaPWA" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
   dotnet user-secrets set "Jwt:HorasValidez" "12" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
 
 Configurá los usuarios iniciales. Se crean solo si la tabla Usuarios está vacía:
-  dotnet user-secrets set "Seed:AdminEmail" "admin@palmira.edu.ar" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
-  dotnet user-secrets set "Seed:AdminPassword" "adminpassword" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
-  dotnet user-secrets set "Seed:PreceptorEmail" "preceptor@palmira.edu.ar" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
-  dotnet user-secrets set "Seed:PreceptorPassword" "precepassword" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:AdminEmail" "admin@lapalmira.edu.ar" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:AdminPassword" "Admin123!" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:PreceptorEmail" "preceptor@lapalmira.edu.ar" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:PreceptorPassword" "Preceptor123!" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
 
 Por qué se hace: sin connection string la API no sabe dónde guardar datos; sin JWT no puede autenticar; sin usuario Seed no podés entrar por Swagger.
 
@@ -163,9 +145,9 @@ Endpoint:
   POST /api/asistencia/sync/planillas-clase
 
 Este endpoint es para Admin y Docente.
-***********************************************************
+
 Importante: la planilla de aula solo admite Presente o Ausente. Retirado se registra con POST /api/asistencia/retiro y solo lo usa Admin/Preceptor.
-*************************************************************
+
 7. CÓMO DECIDE LA API QUÉ HACER
 
 Caso 1: no existe el registro
@@ -176,7 +158,7 @@ La API responde yaaplicado. React puede borrar esa operación de IndexedDB porqu
 
 Caso 3: llega otra operación con timestamp más viejo
 La API responde ignoradoservidormasnuevo. El servidor conserva su versión; React debe mostrar o resolver la diferencia, no sobrescribirla.
-¨*** no me queda claro el caso 3: ignoradoservidormas nuevo
+
 Caso 4: llega otra operación con timestamp más nuevo
 La API actualiza el registro y responde aplicado.
 
@@ -185,16 +167,6 @@ La API responde conflicto. React debe conservar la operación y mostrar una aler
 
 Caso 6: datos inválidos o permisos incorrectos
 La API responde rechazado por elemento. Los demás elementos del lote continúan.
-
-
-dotnet user-secrets set "ConnectionStrings:Asistencia" `
-"Host=localhost;Port=5432;Database=AsistenciaDb;Username=postgres;Password=admin" `
---project Asistencia.Api\Asistencia_PresentationLayer.csproj
-
-dotnet user-secrets set "ConnectionStrings:Asistencia" `
-"Host=localhost;Port=5432;Database=AsistenciaDb;Username=postgres;Password=TU_CONTRASEÑA_REAL" `
---project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
-
 
 8. PRUEBAS MANUALES, EN ESTE ORDEN
 

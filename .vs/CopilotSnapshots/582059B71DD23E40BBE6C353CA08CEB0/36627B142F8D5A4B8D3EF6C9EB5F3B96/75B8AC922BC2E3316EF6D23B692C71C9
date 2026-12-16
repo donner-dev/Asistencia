@@ -1,0 +1,9 @@
+﻿DB_PASSWORD=replace-with-the-local-postgres-password
+JWT_KEY=replace-with-a-long-local-jwt-key
+JWT_ISSUER=Asistencia
+JWT_AUDIENCE=AsistenciaPWA
+JWT_HORAS_VALIDEZ=12
+SEED_ADMIN_EMAIL=admin@palmira.edu.ar
+SEED_ADMIN_PASSWORD=replace-with-admin-password
+SEED_PRECEPTOR_EMAIL=preceptor@palmira.edu.ar
+SEED_PRECEPTOR_PASSWORD=replace-with-preceptor-password

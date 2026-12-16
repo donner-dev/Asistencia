@@ -19,7 +19,9 @@ async function request(path, options = {}, token = null) {
 
   if (!response.ok) {
     const message = data && (data.message || data.Message || data.title);
-    throw new Error(message || `Error ${response.status} al comunicarse con el servidor.`);
+    const error = new Error(message || `Error ${response.status} al comunicarse con el servidor.`);
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -45,6 +47,7 @@ export const api = {
   guardarPlanillaClase: (token, dto) => put('/api/asistencia/planilla-clase', dto, token),
   syncEntradasDiarias: (token, operaciones) => post('/api/asistencia/sync/entradas-diarias', operaciones, token),
   syncPlanillasClase: (token, operaciones) => post('/api/asistencia/sync/planillas-clase', operaciones, token),
+  getReporteResumen: (token, desde, hasta) => request(`/api/reportes/resumen?desde=${desde || ''}&hasta=${hasta || ''}`, {}, token),
   createAlumno: (token, dto) => post('/api/alumnos', dto, token),
   updateAlumno: (token, id, dto) => put(`/api/alumnos/${id}`, dto, token),
   deleteAlumno: (token, id) => request(`/api/alumnos/${id}`, { method: 'DELETE' }, token),

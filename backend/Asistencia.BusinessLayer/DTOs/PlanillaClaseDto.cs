@@ -9,6 +9,13 @@ public sealed class PlanillaClaseDto
     public List<FilaPlanillaClaseDto> Filas { get; set; } = [];
 }
 
+public sealed class InconsistenciaAlumnoDto
+{
+    public int AsignacionMateriaId { get; set; }
+    public string MateriaNombre { get; set; } = string.Empty;
+    public string Mensaje { get; set; } = string.Empty;
+}
+
 public sealed class EntradaAlumnoDto
 {
     public int AlumnoId { get; set; }
@@ -19,4 +26,5 @@ public sealed class EntradaAlumnoDto
     public string? MotivoRetiro { get; set; }
     public bool TieneInconsistencia { get; set; }
     public List<string> Inconsistencias { get; set; } = [];
+    public List<InconsistenciaAlumnoDto> DetallesInconsistencia { get; set; } = [];
 }

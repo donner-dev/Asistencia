@@ -52,6 +52,25 @@ export function PreceptorPage() {
     });
   }, [cursoActivo, fecha, cargarEntradasCurso, showToast]);
 
+  useEffect(() => {
+    if (!cursoActivo) {
+      CURSOS.forEach((curso) => {
+        cargarEntradasCurso(curso.id, fecha).catch((error) => {
+          showToast(`No se pudo cargar el curso ${curso.id}: ${error.message}`, 'warn');
+        });
+      });
+    }
+  }, [fecha, cursoActivo, cargarEntradasCurso, showToast]);
+
+  useEffect(() => {
+    const openInconsistencies = () => {
+      setTab('inconsistencias');
+      setCursoActivo(null);
+    };
+    window.addEventListener('open-inconsistencies', openInconsistencies);
+    return () => window.removeEventListener('open-inconsistencies', openInconsistencies);
+  }, []);
+
   const alumnosPorCurso = useMemo(() => {
     const map = {};
     CURSOS.forEach((c) => {
@@ -67,6 +86,10 @@ export function PreceptorPage() {
   };
 
   const handleMarcarTodos = async () => {
+    if (esRetroactiva && !obsRetroactiva.trim()) {
+      showToast('Para una carga retroactiva, escribí el motivo antes de marcar presentes.', 'warn');
+      return;
+    }
     const res = await marcarCursoPresente(cursoActivo, fecha, obsRetroactiva);
     if (!res.ok) {
       showToast(res.error, 'warn');
@@ -218,7 +241,7 @@ export function PreceptorPage() {
           </h2>
           {inconsistencias.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>
-              No hay inconsistencias pendientes.
+              No hay inconsistencias ni conflictos pendientes.
             </p>
           ) : (
             <div className="table-wrap">
@@ -242,7 +265,7 @@ export function PreceptorPage() {
                         })()}
                       </td>
                       <td>{alumnos.find((item) => item.alumnoId === inc.alumnoId)?.curso || '—'}° Año</td>
-                      <td>{inc.materiaNombre || `Asignación ${inc.asignacionMateriaId}`}</td>
+                      <td>{inc.materiaNombre || 'Materia no identificada'}</td>
                       <td>{inc.inconsistencia}</td>
                       <td>
                         <button
@@ -477,11 +500,11 @@ export function PreceptorPage() {
         <div className="modal-backdrop">
           <div className="modal-card">
             <h3 style={{ marginTop: 0 }}>
-              Resolver inconsistencia: {incModal.alumno?.nombre} {incModal.alumno?.apellido}
+              Resolver inconsistencia: {alumnos.find((a) => a.alumnoId === incModal.alumnoId)?.nombre || ''} {alumnos.find((a) => a.alumnoId === incModal.alumnoId)?.apellido || ''}
             </h3>
             <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              Entró al colegio a las {incModal.horaEntrada || '13:05'}, pero no estuvo en{' '}
-              <strong>{incModal.materiaNombre}</strong>.
+              {incModal.inconsistencia || 'Se detectó una diferencia entre la entrada y la clase.'}{' '}
+              <strong>{incModal.materiaNombre ? `Materia: ${incModal.materiaNombre}` : 'Materia no identificada'}</strong>.
             </p>
             <div className="field">
               <label htmlFor="inc-obs">Observación / Motivo</label>
@@ -504,10 +527,24 @@ export function PreceptorPage() {
               </button>
               <button
                 type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  resolverInconsistencia(
+                    incModal,
+                    'Ausente',
+                    incObs || 'Confirmado ausente por preceptoría'
+                  );
+                  setIncModal(null);
+                }}
+              >
+                Registrar Ausente
+              </button>
+              <button
+                type="button"
                 className="btn btn-primary"
                 onClick={() => {
                   resolverInconsistencia(
-                    incModal.id,
+                    incModal,
                     'AusenteJustificado',
                     incObs || 'Justificado por preceptoría'
                   );
@@ -521,7 +558,7 @@ export function PreceptorPage() {
                 className="btn btn-warn"
                 onClick={() => {
                   resolverInconsistencia(
-                    incModal.id,
+                    incModal,
                     'Retirado',
                     incObs || 'Retiro confirmado'
                   );

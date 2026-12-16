@@ -1,20 +1,32 @@
 import { AlertTriangle, BarChart3, Calendar, Search, UserCheck } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HelpBanner } from '../components/HelpBanner';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAppData } from '../context/AppDataContext';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import { CURSOS, getTodayStr } from '../data/mockData';
 
 const ESTADOS_QUE_CUENTAN_PRESENTE = ['Presente', 'Tardanza', 'TardanzaJustificada', 'Retirado'];
 
 export function ReportesPage() {
   const { alumnos, asistenciasDiarias } = useAppData();
+  const { user } = useAuth();
+  const [resumenBackend, setResumenBackend] = useState(null);
   const [tab, setTab] = useState('riesgo'); // 'riesgo' | 'mensual' | 'dia' | 'historial'
   const [yearFilter, setYearFilter] = useState(String(new Date().getFullYear()));
   const [fechaDia, setFechaDia] = useState(getTodayStr());
   const [cursoDia, setCursoDia] = useState('1');
   const [busquedaAlumno, setBusquedaAlumno] = useState('');
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState(null);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    api.getReporteResumen(user.token, `${yearFilter}-01-01`, `${yearFilter}-12-31`)
+      .then(setResumenBackend)
+      .catch(() => setResumenBackend(null));
+    return undefined;
+  }, [user, yearFilter]);
 
   const asistenciasDelAnio = useMemo(
     () =>
@@ -125,6 +137,20 @@ export function ReportesPage() {
             Detectá alumnos en riesgo de deserción (&gt;15% de inasistencias) y consultá el historial completo.
           </p>
         </div>
+
+      {resumenBackend && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <strong>Resumen histórico del servidor</strong>
+          <span style={{ marginLeft: 12, color: 'var(--text-muted)' }}>
+            Presentes: {resumenBackend.presentes ?? resumenBackend.Presentes} ·
+            Ausentes injustificados: {resumenBackend.ausentesInjustificados ?? resumenBackend.AusentesInjustificados} ·
+            Justificados: {resumenBackend.ausentesJustificados ?? resumenBackend.AusentesJustificados} ·
+            Tardanzas: {resumenBackend.tardanzas ?? resumenBackend.Tardanzas} ·
+            Retiros: {resumenBackend.retiros ?? resumenBackend.Retiros} ·
+            Inconsistencias pendientes: {resumenBackend.inconsistenciasPendientes ?? resumenBackend.InconsistenciasPendientes}
+          </span>
+        </div>
+      )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <label htmlFor="anio-lectivo" style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-muted)' }}>

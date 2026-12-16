@@ -46,6 +46,12 @@ namespace Asistencia_DataAccessLayer.Repositories
                 .ToList();
         }
 
+        public List<AsistenciaDiaria> ObtenerTodasLasEntradas() =>
+            _context.AsistenciasDiarias.AsNoTracking().ToList();
+
+        public List<AsistenciaClase> ObtenerTodasLasClases() =>
+            _context.AsistenciasClases.AsNoTracking().ToList();
+
         public List<AsistenciaClase> ObtenerClasesPorAsignacionYFecha(int asignacionMateriaId, DateOnly fecha)
         {
             return _context.AsistenciasClases

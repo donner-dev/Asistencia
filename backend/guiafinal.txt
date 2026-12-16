@@ -1,0 +1,901 @@
+GUÍA FINAL DE EJECUCIÓN, FASES 7, 8 Y 9
+PLATAFORMA DE ASISTENCIA - COLEGIO LA PALMIRA
+
+flujo real: Docker API 5000:8080, PostgreSQL externo en 5432, Vite en 5173, ejecución directa .NET en 5213; incluí build unificado, migraciones, seed compatible, pruebas offline/lotes/permisos/reportes, backups, secretos, deploy, rollback y criterios de aprobación. Verifiqué que el archivo existe, tiene 899 líneas y que no presenta errores de formato detectables por git diff --check.
+La configuración real muestra un único contenedor Docker para la API en localhost:5000, PostgreSQL fuera de Docker en localhost:5432, y Vite en localhost:5173; el modo directo de .NET usa localhost:5213.
+Esta guía combina las guías de las fases 7, 8 y 9 en un único procedimiento ordenado. Está escrita para el estado actual del proyecto:
+
+- Backend: .NET 10, API ASP.NET Core y PostgreSQL.
+- Frontend: React + Vite.
+- Ejecución habitual de la API: Docker.
+- PostgreSQL: base local externa al contenedor Docker, escuchando en el puerto 5432.
+- API Docker publicada en el host: http://localhost:5000.
+- API ejecutada directamente con dotnet: http://localhost:5213.
+- Frontend Vite en desarrollo: http://localhost:5173.
+- Swagger Docker: http://localhost:5000/swagger.
+- Swagger directo: http://localhost:5213/swagger.
+- Health Docker: http://localhost:5000/health.
+- Health directo: http://localhost:5213/health.
+
+El docker-compose.yml actual levanta solamente la API. No crea un contenedor PostgreSQL. La API se conecta al PostgreSQL del equipo mediante host.docker.internal:5432. Por eso PostgreSQL debe estar iniciado antes de levantar la API.
+
+El seed-data.sql actual está preparado para la estructura vigente y contiene:
+
+- 24 materias.
+- 30 usuarios.
+- 21 docentes asociados a usuarios.
+- 98 alumnos.
+- 59 asignaciones materia-docente-curso.
+- 33 asistencias diarias de ejemplo para CURRENT_DATE.
+
+El encabezado histórico del seed puede conservar textos antiguos, pero estos son los totales efectivos de los datos cargados. Las asistencias se relacionan con alumnos por sus datos estables y no deben volver a reemplazarse por IDs autogenerados.
+
+============================================================
+SECCIÓN INICIAL - CONFIGURACIÓN Y COMANDOS DE USO HABITUAL
+============================================================
+
+Esta sección se realiza para preparar el entorno, levantar la aplicación y poder probar las fases 7 y 8. La fase 9 reutiliza estos mismos comandos y agrega Docker, backup y publicación.
+
+1. PRERREQUISITOS
+
+Instalar y verificar:
+
+  docker --version
+  docker compose version
+  dotnet --version
+  node --version
+  npm --version
+
+También deben estar disponibles los comandos de PostgreSQL si se van a realizar backups o consultas desde PowerShell:
+
+  psql --version
+  pg_dump --version
+  pg_restore --version
+  createdb --version
+
+Si esos comandos no están en PATH, se pueden ejecutar las consultas desde pgAdmin o el cliente PostgreSQL habitual. No hace falta instalar PostgreSQL dentro de Docker para este proyecto porque el compose actual usa el PostgreSQL local del equipo.
+
+Ubicarse en el backend:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\backend
+
+En otra ventana de PowerShell, ubicarse en el frontend:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\frontend
+
+2. COMPROBAR POSTGRESQL
+
+PostgreSQL debe estar iniciado y la base AsistenciaDb debe existir. Comprobar el puerto:
+
+  Test-NetConnection localhost -Port 5432
+
+El resultado esperado es TcpTestSucceeded: True.
+
+La cadena usada por Docker es equivalente a:
+
+  Host=host.docker.internal;Port=5432;Database=AsistenciaDb;Username=postgres
+
+La contraseña no se escribe en esta guía. Docker la recibe mediante DB_PASSWORD desde backend/.env.
+
+3. CONFIGURAR SECRETOS PARA DOCKER
+
+Desde backend, copiar la plantilla:
+
+  Copy-Item .\.env.example .\.env
+
+Abrirla:
+
+  notepad .\.env
+
+Completar todos los valores:
+
+  DB_PASSWORD=contraseña-real-de-postgres
+  JWT_KEY=una-clave-larga-y-aleatoria
+  JWT_ISSUER=Asistencia
+  JWT_AUDIENCE=AsistenciaPWA
+  JWT_HORAS_VALIDEZ=12
+  SEED_ADMIN_EMAIL=admin@palmira.edu.ar
+  SEED_ADMIN_PASSWORD=contraseña-del-admin
+  SEED_PRECEPTOR_EMAIL=preceptor@palmira.edu.ar
+  SEED_PRECEPTOR_PASSWORD=contraseña-del-preceptor
+
+No subir backend/.env a Git. No pegar su contenido en issues, chats, capturas ni logs. JWT_KEY debe ser larga y aleatoria. Las variables SEED se usan por la aplicación para crear el Admin y el Preceptor iniciales cuando todavía no existen usuarios.
+
+Validar la configuración sin imprimir los valores:
+
+  docker compose config --quiet
+
+Si falla, el mensaje indica qué variable obligatoria falta. No ejecutar docker compose config y copiar su salida a un canal público porque la expansión puede mostrar secretos.
+
+4. CONFIGURAR EL FRONTEND VITE
+
+El archivo frontend/.env.local actual debe contener:
+
+  VITE_API_URL=http://localhost:5000
+
+Ese valor es correcto cuando la API se ejecuta con Docker. Vite incorpora VITE_API_URL durante el build; no se cambia después dentro de dist.
+
+Para ejecutar la API directamente con dotnet, modificar temporalmente frontend/.env.local a:
+
+  VITE_API_URL=http://localhost:5213
+
+Luego reiniciar Vite. No mezclar una API en 5213 con un frontend configurado para 5000.
+
+5. MIGRACIONES DE BASE DE DATOS
+
+Las migraciones deben aplicarse antes de usar el seed. Desde backend ejecutar:
+
+  dotnet ef database update --project .\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj --startup-project .\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Este comando utiliza el proyecto de acceso a datos para las migraciones y el proyecto API como startup, donde están configuradas la conexión y las opciones de EF Core.
+
+Si dotnet ef no existe:
+
+  dotnet tool install --global dotnet-ef
+
+Volver a ejecutar el comando de migración después de instalar la herramienta.
+
+Si la API Docker está ejecutándose y se necesita detenerla durante la migración:
+
+  docker compose stop webapi
+
+No borrar tablas para forzar una migración. Antes de cualquier operación destructiva realizar un backup según la sección 9.
+
+6. BUILD UNIFICADO DEL PROYECTO
+
+El build normal tiene dos partes: backend/API y frontend React/Vite.
+
+6.1. Build del backend .NET
+
+Desde backend:
+
+  dotnet build .\Asistencia.slnx
+
+Este build comprueba la solución completa, incluyendo API, capa de negocio y acceso a datos. Debe ejecutarse antes de aprobar cambios de backend.
+
+6.2. Build de la imagen Docker de la API
+
+El Dockerfile realiza estas operaciones:
+
+- Usa mcr.microsoft.com/dotnet/sdk:10.0 para compilar.
+- Copia el backend al contenedor de build.
+- Restaura Asistencia.Api/Asistencia_PresentationLayer.csproj.
+- Publica la API en Release.
+- Usa mcr.microsoft.com/dotnet/aspnet:10.0 como imagen runtime.
+- Expone el puerto interno 8080.
+
+Construir y levantar la API:
+
+  docker compose up -d --build
+
+El puerto interno 8080 se publica como puerto 5000 del equipo mediante:
+
+  5000:8080
+
+Por lo tanto, desde el navegador se usa localhost:5000, no localhost:8080.
+
+6.3. Build y lint del frontend
+
+Desde frontend:
+
+  npm ci
+  npm run lint
+  npm run build
+
+npm ci instala exactamente las versiones del package-lock.json. npm run lint ejecuta oxlint. npm run build genera el contenido publicable en frontend/dist.
+
+Para trabajar durante el desarrollo:
+
+  npm run dev -- --host 0.0.0.0
+
+Abrir la URL mostrada por Vite, normalmente:
+
+  http://localhost:5173
+
+El frontend de desarrollo usa frontend/.env.local. El frontend no se levanta mediante el docker-compose actual.
+
+7. ARRANQUE HABITUAL PARA PROBAR
+
+Este es el procedimiento que se debe repetir cada vez que se quiera probar el sistema completo.
+
+Terminal 1 - backend/API Docker:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\backend
+  docker compose up -d --build
+  docker compose ps
+  Invoke-WebRequest http://localhost:5000/health
+
+Se espera HTTP 200 en /health y el contenedor webapi en ejecución.
+
+Para revisar logs:
+
+  docker compose logs --tail=100 webapi
+
+Terminal 2 - frontend Vite:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\frontend
+  npm run dev -- --host 0.0.0.0
+
+Abrir http://localhost:5173.
+
+Si se necesita detener la aplicación:
+
+  docker compose stop webapi
+
+Para levantar nuevamente el contenedor detenido:
+
+  docker compose start webapi
+
+Para detener y eliminar los contenedores de la API, sin borrar la base PostgreSQL:
+
+  docker compose down
+
+No usar docker compose down -v como rutina: el compose actual no administra PostgreSQL, pero no se deben agregar operaciones destructivas sin confirmar el alcance.
+
+8. CARGA Y COMPATIBILIDAD DEL SEED
+
+La carga se realiza después de que existan las tablas y después de que la API haya creado los usuarios iniciales mediante la configuración Seed. El seed reutiliza un PasswordHash existente para las cuentas de prueba, por eso debe existir al menos un usuario inicial creado por la API o previamente cargado.
+
+Orden recomendado para una base vacía:
+
+1. Configurar backend/.env.
+2. Confirmar PostgreSQL en localhost:5432.
+3. Aplicar migraciones con dotnet ef database update.
+4. Levantar la API Docker para que UsuariosIniciales cree Admin y Preceptor.
+5. Ejecutar seed-data.sql completo desde pgAdmin o psql.
+6. Confirmar el COMMIT.
+7. Reiniciar o mantener la API y levantar Vite.
+
+El seed usa PostgreSQL y debe ejecutarse completo desde BEGIN; hasta COMMIT;. Si aparece un error dentro de la transacción, primero ejecutar:
+
+  ROLLBACK;
+
+Luego corregir el primer error real y volver a ejecutar todo el archivo. El mensaje SQL state 25P02 significa que la transacción ya había quedado abortada; no es el diagnóstico original.
+
+El seed conserva las entidades de prueba del documento: materias, usuarios/docentes, alumnos, asignaciones y asistencias. Las asistencias usan el estado de entrada actual del enum y completan CreadoEn/ModificadoEn. El retiro se almacena en HoraRetiro y MotivoRetiro, separado del estado de entrada, por lo que un alumno puede tener Tardanza y retiro en la misma fila diaria.
+
+Las asistencias de ejemplo usan CURRENT_DATE. Por eso, al probar reportes con el año de la fecha actual, deben usarse los rangos que incluyan el día en que se ejecutó el seed. Si se ejecutó en otro año, un rango fijo de 2026 puede no mostrar esos registros.
+
+============================================================
+SECCIÓN 7 - LOTES, OFFLINE Y SINCRONIZACIÓN
+============================================================
+
+OBJETIVO
+
+Validar el camino feliz offline, la idempotencia, los conflictos por timestamp, los permisos y los reintentos. Esta fase se ejecuta con la API Docker en 5000 y el frontend Vite en 5173.
+
+PASO 1. EJECUTAR LA SECCIÓN INICIAL
+
+Antes de cualquier prueba de esta fase:
+
+1. Confirmar PostgreSQL en localhost:5432.
+2. Confirmar backend/.env.
+3. Aplicar migraciones si la base cambió.
+4. Ejecutar o verificar el seed-data.sql.
+5. Ejecutar docker compose up -d --build desde backend.
+6. Confirmar HTTP 200 en http://localhost:5000/health.
+7. Ejecutar npm ci, npm run lint y npm run build si hubo cambios; para probar en desarrollo ejecutar npm run dev -- --host 0.0.0.0.
+8. Abrir http://localhost:5173.
+
+Registrar en cada prueba: fecha, usuario, alumno, payload, resultado visible, cantidad de filas en PostgreSQL y cantidad de pendientes en la PWA.
+
+PASO 2. CAMINO FELIZ OFFLINE
+
+1. Iniciar sesión como Preceptor.
+2. Abrir F12, entrar en Network y marcar Offline. No cerrar la pestaña ni borrar el almacenamiento.
+3. En Entrada del panel Preceptor, elegir un curso y una fecha.
+4. Pulsar Marcar todos Presentes.
+5. Cambiar un alumno a Ausente y otro a Tardanza.
+6. Confirmar el retiro de un alumno presente escribiendo un motivo obligatorio.
+7. Comprobar que la pantalla conserva los cambios, muestra el estado sin conexión y aumenta el contador de pendientes.
+8. Desmarcar Offline o volver a Online.
+9. Pulsar Sincronizar.
+10. Resultado esperado: los pendientes se aplican, no se muestran errores y al recargar la página los estados siguen presentes.
+11. En DevTools > Application > IndexedDB > asistencia_lapalmira_db > pending_sync, verificar que no quedan operaciones exitosas pendientes.
+
+La cola local usa IndexedDB. La base asistencia_lapalmira_db contiene el almacén pending_sync para operaciones y app_cache para datos cacheados. Cada operación tiene operacionId, entidad, claveUnica, payload, estado de sincronización, cantidad de intentos y próxima fecha de intento.
+
+PASO 3. ASISTENCIA DE AULA OFFLINE
+
+1. Iniciar sesión como Docente.
+2. Activar Offline.
+3. Abrir Mis Clases.
+4. Marcar un alumno como Presente y otro como Ausente.
+5. Volver Online.
+6. Pulsar Sincronizar.
+7. Confirmar que la asistencia se aplica en la planilla de clase.
+8. Confirmar que la asistencia de aula no modifica la entrada diaria.
+
+El Docente solamente usa Presente/Ausente en el aula. Tardanzas y retiros pertenecen al flujo del Preceptor.
+
+PASO 4. RETIRO OFFLINE E IDEMPOTENCIA
+
+1. Con usuario Preceptor y Offline, registrar un retiro con motivo obligatorio.
+2. Volver Online y pulsar Sincronizar una sola vez.
+3. Antes de refrescar, pulsar Sincronizar nuevamente o repetir desde Swagger la misma operación con el mismo operacionId.
+4. Consultar PostgreSQL:
+
+  SELECT "Id", "AlumnoId", "Fecha", "HoraRetiro", "MotivoRetiro", "SyncUUID"
+  FROM "AsistenciasDiarias"
+  WHERE "HoraRetiro" IS NOT NULL
+  ORDER BY "Id" DESC;
+
+Debe existir una sola asistencia diaria para el alumno y la fecha. La segunda ejecución debe informar que la operación ya estaba aplicada y no crear otra fila. El motivo del retiro es obligatorio.
+
+PASO 5. PROBAR LOTES DESDE SWAGGER
+
+Abrir:
+
+  http://localhost:5000/swagger
+
+Obtener primero un JWT mediante POST /api/auth/login. Usar un usuario creado por Seed y su contraseña configurada. Copiar el campo token y pulsar Authorize. Escribir:
+
+  Bearer <TOKEN>
+
+Los endpoints de lotes son:
+
+- POST /api/asistencia/sync/entradas-diarias
+- POST /api/asistencia/sync/planillas-clase
+
+5.1. Lote repetido
+
+Enviar dos veces el mismo array a POST /api/asistencia/sync/entradas-diarias.
+
+Esperado: la primera respuesta informa aplicado; la segunda informa ya aplicado o resultado equivalente de idempotencia; existe una sola fila en la base.
+
+5.2. Lote mixto
+
+Enviar un array con:
+
+- una operación válida;
+- una operación con operacionId vacío;
+- una operación con alumno inexistente;
+- una tardanza sin horaIngreso.
+
+Esperado: cada resultado conserva su operacionId cuando existe; la operación válida se aplica y las inválidas informan su motivo sin abortar todo el lote.
+
+5.3. Timestamp viejo
+
+Crear primero una entrada válida. Reenviar la misma clave alumno/fecha con updatedAtUtc anterior a ModificadoEn.
+
+Esperado: el servidor informa que el servidor es más nuevo y conserva su valor.
+
+5.4. Timestamp nuevo
+
+Enviar la misma clave con un updatedAtUtc posterior.
+
+Esperado: la operación se aplica y cambian el estado y ModificadoEn.
+
+5.5. Mismo timestamp con datos distintos
+
+Enviar dos estados diferentes para el mismo alumno y fecha con igual updatedAtUtc.
+
+Esperado: el servidor informa conflicto y ningún valor se pisa silenciosamente.
+
+PASO 6. PERMISOS POR ROL
+
+Obtener tokens separados para Preceptor, Docente y Admin.
+
+Preceptor:
+
+- POST /api/asistencia/entrada-diaria debe permitir registrar entrada.
+- POST /api/asistencia/retiro debe permitir registrar retiro.
+- POST /api/asistencia/marcar-presentes debe permitir el marcado masivo.
+
+Docente:
+
+- POST /api/asistencia/retiro debe responder HTTP 403.
+- POST /api/asistencia/sync/planillas-clase debe funcionar solo con una asignación propia.
+- El Docente no registra retiros ni tardanzas.
+
+Admin:
+
+- Puede usar las operaciones administrativas y las operaciones de asistencia autorizadas por los controllers.
+
+Una operación que devuelve 401 o 403 se guarda como Conflicto y no debe reintentarse indefinidamente. Corregir usuario/rol, generar una operación nueva si corresponde y volver a sincronizar.
+
+PASO 7. REINTENTOS A 5, 15, 30 Y 60 SEGUNDOS
+
+1. Dejar una operación pendiente mientras el navegador está Offline.
+2. Detener la API:
+
+  docker compose stop webapi
+
+3. Volver Online y pulsar Sincronizar.
+4. La operación debe quedar con syncStatus Error, ultimoError y nextAttemptAt.
+5. Consultar IndexedDB y anotar intentos, nextAttemptAt y ultimoError.
+6. Repetir el fallo.
+7. Las esperas esperadas son aproximadamente 5, 15, 30 y 60 segundos; no contar el primer intento inmediato.
+8. Levantar la API:
+
+  docker compose start webapi
+
+9. Esperar el siguiente vencimiento o pulsar Sincronizar.
+10. Debe aplicarse la operación y desaparecer de la cola pendiente.
+11. Para un HTTP 401/403, comprobar que el estado pasa a Conflicto, que no sigue aumentando automáticamente y que queda visible para revisión.
+
+PASO 8. SERVICE WORKER Y PWA
+
+La aplicación registra /sw.js desde frontend/src/main.jsx. El archivo se sirve desde frontend/public/sw.js. El Service Worker debe probarse con un build servido, no únicamente con el servidor de desarrollo.
+
+1. Ejecutar desde frontend:
+
+  npm ci
+  npm run lint
+  npm run build
+
+2. Servir frontend/dist con el servidor habitual de despliegue o con un servidor estático local. También puede probarse con el mecanismo de preview de Vite:
+
+  npm run preview -- --host 0.0.0.0
+
+3. Abrir la URL que muestre Vite preview. El frontend publicado debe tener VITE_API_URL configurada antes de npm run build.
+4. Abrir DevTools > Application > Service Workers y confirmar /sw.js en estado activated.
+5. En Application > Cache Storage verificar la caché asistencia-shell-v1 si el Service Worker de la versión desplegada la crea.
+6. Recargar una vez online.
+7. Activar Network > Offline y recargar.
+8. Resultado esperado: carga la shell de la aplicación. Las operaciones nuevas se guardan en IndexedDB y se sincronizan al volver online.
+
+PASO 9. CRITERIO DE APROBACIÓN Y EVIDENCIA
+
+Guardar capturas de:
+
+- contador de pendientes;
+- IndexedDB antes y después;
+- respuesta Swagger de cada lote;
+- consulta SQL;
+- Service Worker activated;
+- estados de los contenedores Docker y respuesta de /health.
+
+La fase queda aprobada cuando pasan los casos 1 a 8 y no se duplica ningún registro.
+
+Queda fuera de esta fase la interfaz completa para elegir y resolver conflictos. Los conflictos no reintentables quedan identificados para revisión manual.
+
+============================================================
+SECCIÓN 8 - PANEL Y REPORTES
+============================================================
+
+OBJETIVO
+
+Validar que el panel utiliza el historial completo del servidor, que las métricas coinciden con PostgreSQL y que las inconsistencias se detectan correctamente.
+
+PASO 1. EJECUTAR LA SECCIÓN INICIAL
+
+1. Confirmar PostgreSQL en localhost:5432.
+2. Ejecutar migraciones si corresponde.
+3. Verificar o cargar seed-data.sql.
+4. Levantar API Docker:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\backend
+  docker compose up -d --build
+  Invoke-WebRequest http://localhost:5000/health
+
+5. Levantar frontend Vite:
+
+  cd C:\Users\Daniel\Desktop\backend\Asistencia\frontend
+  npm run dev -- --host 0.0.0.0
+
+6. Abrir http://localhost:5173.
+7. Usar frontend/.env.local con VITE_API_URL=http://localhost:5000.
+
+Usar un conjunto de datos conocido. Registrar en una planilla:
+
+- alumno;
+- fecha;
+- estado diario;
+- hora de retiro;
+- estado de cada clase;
+- si existe inconsistencia;
+- respuesta del endpoint;
+- resultado visible en el panel.
+
+PASO 2. PROBAR EL ENDPOINT DIRECTAMENTE
+
+1. Abrir http://localhost:5000/swagger.
+2. Ejecutar POST /api/auth/login con un usuario Admin o Preceptor.
+3. Copiar el campo token.
+4. Pulsar Authorize y escribir Bearer <TOKEN>.
+5. Ejecutar:
+
+  GET /api/reportes/resumen?desde=2026-01-01&hasta=2026-12-31
+
+6. Guardar la respuesta JSON.
+7. Debe incluir:
+
+- Presentes;
+- AusentesInjustificados;
+- AusentesJustificados;
+- Tardanzas;
+- TardanzasJustificadas;
+- Retiros;
+- Inconsistencias;
+- InconsistenciasPendientes;
+- InconsistenciasResueltas.
+
+8. Probar un rango sin datos:
+
+  GET /api/reportes/resumen?desde=2099-01-01&hasta=2099-12-31
+
+Esperado: todos los contadores en cero y HTTP 200.
+
+9. Probar sin token. Esperado: HTTP 401.
+10. Probar con Docente. Esperado: HTTP 403, porque ReportesController permite Admin y Preceptor.
+
+Nota sobre el seed: las asistencias se insertan con CURRENT_DATE. Si CURRENT_DATE no pertenece al año 2026, el rango 2026 puede devolver cero para los datos recién cargados. Para comprobar los datos del seed, usar un rango que incluya la fecha actual o consultar primero:
+
+  SELECT MIN("Fecha"), MAX("Fecha") FROM "AsistenciasDiarias";
+
+PASO 3. CUENTA MANUAL EN POSTGRESQL
+
+Conectarse a la base indicada en la configuración usando psql, pgAdmin o el cliente habitual. Ejemplo psql, sin escribir la contraseña en la guía:
+
+  psql "host=localhost port=5432 dbname=AsistenciaDb user=postgres" 
+
+Para el rango que se esté probando ejecutar:
+
+  SELECT "Estado", COUNT(*)
+  FROM "AsistenciasDiarias"
+  WHERE "Fecha" BETWEEN DATE '2026-01-01' AND DATE '2026-12-31'
+  GROUP BY "Estado"
+  ORDER BY "Estado";
+
+  SELECT COUNT(*) AS retiros
+  FROM "AsistenciasDiarias"
+  WHERE "Fecha" BETWEEN DATE '2026-01-01' AND DATE '2026-12-31'
+	AND "HoraRetiro" IS NOT NULL;
+
+Interpretar los estados del enum actual:
+
+- Presente = 0 = presentes.
+- Ausente = 1 = ausentes injustificados.
+- Tardanza = 2 = tardanzas.
+- TardanzaJustificada = 3 = tardanzas justificadas.
+- AusenteJustificado = 4 = ausentes justificados.
+- AusenteJustificadoRetiro es un estado usado para clases posteriores al retiro; la métrica diaria de retiro se calcula con HoraRetiro no nula.
+
+Comparar cada número con el JSON del endpoint. No contar un retiro cambiando artificialmente Estado: el estado de entrada y el retiro son datos separados.
+
+PASO 4. PROBAR EL PANEL WEB
+
+1. Iniciar sesión como Preceptor o Admin.
+2. Abrir Reportes y Alertas.
+3. Seleccionar el año que contenga la fecha de los registros. Para datos cargados por el seed, normalmente será el año de CURRENT_DATE.
+4. Confirmar que aparece Resumen histórico del servidor.
+5. Comparar los seis indicadores mostrados con el endpoint y la consulta SQL.
+6. Probar 2025 y 2026. El bloque debe cambiar al rango correspondiente; no debe conservar cifras de un año anterior.
+7. Si la API está caída, el panel debe seguir mostrando los datos locales disponibles y no presentar números del servidor como si fueran actuales.
+
+PASO 5. CREAR Y VALIDAR INCONSISTENCIAS
+
+Usar un alumno y una fecha de prueba. Registrar cada operación mediante Swagger o el flujo web correspondiente.
+
+Caso A - entrada ausente y clase presente:
+
+1. Registrar entrada diaria Ausente.
+2. Registrar asistencia de clase Presente.
+3. Consultar el resumen.
+4. Esperado: Inconsistencias e InconsistenciasPendientes aumentan en uno.
+
+Caso B - entrada presente y clase ausente:
+
+1. Registrar entrada diaria Presente.
+2. Registrar clase Ausente para la misma fecha y alumno.
+3. Consultar nuevamente.
+4. Esperado: se detecta otra inconsistencia.
+
+Caso C - retiro y clase posterior presente:
+
+1. Registrar entrada Presente.
+2. Registrar retiro con motivo obligatorio.
+3. Registrar clase Presente para la misma fecha después del retiro.
+4. Consultar el resumen.
+5. Esperado: se detecta inconsistencia por retiro.
+
+Eliminar datos de prueba solo si el responsable lo autoriza. No ejecutar DELETE en una base real sin backup.
+
+PASO 6. VALIDACIÓN DE DATOS COMPLETOS
+
+El reporte histórico consulta PostgreSQL directamente, no solamente IndexedDB.
+
+1. Abrir Reportes y anotar una cifra.
+2. Cerrar el navegador y borrar únicamente la caché del frontend.
+3. Volver a iniciar sesión con red.
+4. Abrir Reportes.
+5. La cifra del servidor debe reaparecer.
+6. Si se agrega un registro desde Swagger o desde otro navegador, refrescar Reportes y comprobar que la cifra cambia.
+
+PASO 7. CRITERIO DE APROBACIÓN Y LIMITACIONES
+
+La fase queda aprobada cuando:
+
+- endpoint, SQL y panel coinciden para al menos un rango con datos reales;
+- los tres casos de inconsistencia se detectan;
+- los datos se recuperan desde PostgreSQL;
+- la vista no confunde datos locales cacheados con cifras actuales del servidor;
+- Admin y Preceptor pueden consultar reportes;
+- Docente recibe 403 en el endpoint de reportes.
+
+InconsistenciasResueltas permanece en cero porque todavía no existe un modelo/endpoint de resolución persistida. No marcar una inconsistencia como resuelta manualmente en la planilla: documentarla como pendiente.
+
+============================================================
+SECCIÓN 9 - DOCKER, BACKUP Y DEPLOY
+============================================================
+
+ALCANCE
+
+Esta sección cubre la validación local con Docker y deja el procedimiento para producción. No contiene credenciales reales, dominio ni proveedor definitivo. Esos valores deben completarse en la infraestructura elegida.
+
+La arquitectura actual no tiene PostgreSQL dentro de docker-compose. En desarrollo Docker ejecuta la API y se conecta al PostgreSQL local. En producción, el objetivo es usar PostgreSQL administrado, por ejemplo Neon, y publicar la API y el frontend en servicios compatibles.
+
+PASO 1. EJECUTAR LA SECCIÓN INICIAL
+
+1. Confirmar Docker, Docker Compose, .NET y Node.
+2. Confirmar PostgreSQL local en 5432 para las pruebas de desarrollo.
+3. Confirmar backend/.env.
+4. Ejecutar migraciones.
+5. Ejecutar el build .NET.
+6. Ejecutar npm ci, npm run lint y npm run build.
+7. Levantar API con docker compose up -d --build.
+8. Confirmar /health en http://localhost:5000/health.
+9. Levantar frontend Vite en http://localhost:5173 para pruebas de desarrollo.
+
+PASO 2. BACKUP ANTES DE MIGRAR
+
+Crear una carpeta de backups fuera del repositorio:
+
+  New-Item -ItemType Directory -Force C:\Backups\Asistencia | Out-Null
+
+Ejecutar pg_dump con la contraseña real, sin dejarla en la guía:
+
+  $env:PGPASSWORD = "SU_PASSWORD"
+  pg_dump -h localhost -p 5432 -U postgres -Fc -d AsistenciaDb -f C:\Backups\Asistencia\AsistenciaDb-$(Get-Date -Format yyyyMMdd-HHmmss).dump
+  Remove-Item Env:PGPASSWORD
+
+Verificar que el archivo existe y tiene tamaño mayor que cero:
+
+  Get-ChildItem C:\Backups\Asistencia\*.dump | Sort-Object LastWriteTime -Descending | Select-Object -First 1 FullName,Length
+
+Para probar restauración en una base descartable, crear AsistenciaDbRestoreTest y ejecutar:
+
+  createdb -h localhost -p 5432 -U postgres AsistenciaDbRestoreTest
+  pg_restore -h localhost -p 5432 -U postgres -d AsistenciaDbRestoreTest --clean --if-exists C:\Backups\Asistencia\ARCHIVO.dump
+
+No restaurar sobre AsistenciaDb productiva como prueba.
+
+PASO 3. VARIABLES Y SECRETOS DE PRODUCCIÓN
+
+En local, backend/.env se usa por docker compose. En producción, las mismas variables deben cargarse como secretos del proveedor, no dentro del repositorio.
+
+Variables requeridas por el compose actual:
+
+- DB_PASSWORD.
+- JWT_KEY.
+- JWT_ISSUER.
+- JWT_AUDIENCE.
+- JWT_HORAS_VALIDEZ.
+- SEED_ADMIN_EMAIL.
+- SEED_ADMIN_PASSWORD.
+- SEED_PRECEPTOR_EMAIL.
+- SEED_PRECEPTOR_PASSWORD.
+
+La conexión PostgreSQL se configura mediante ConnectionStrings__Asistencia. En local, el compose construye la conexión con host.docker.internal, puerto 5432, base AsistenciaDb y usuario postgres. En producción se debe reemplazar por la cadena o variables del proveedor, por ejemplo Neon.
+
+La JWT_KEY debe ser larga y aleatoria. No subir .env, passwords, JWT ni DB_PASSWORD a Git.
+
+Validar localmente sin imprimir secretos:
+
+  docker compose config --quiet
+
+PASO 4. LEVANTAR Y VALIDAR LA API EN DOCKER
+
+Desde backend:
+
+  docker compose up -d --build
+  docker compose ps
+  Invoke-WebRequest http://localhost:5000/health
+
+Esperado: HTTP 200 en /health y contenedor webapi en ejecución.
+
+Ver logs:
+
+  docker compose logs --tail=100 webapi
+
+Si la API no inicia, revisar:
+
+  docker compose logs webapi
+  Test-NetConnection host.docker.internal -Port 5432
+  docker compose config --services
+
+El healthcheck del contenedor consulta internamente http://localhost:8080/health. Desde Windows se consulta http://localhost:5000/health porque Docker publica 5000:8080.
+
+PASO 5. MIGRACIONES Y BASE LIMPIA
+
+Si se necesita detener la API:
+
+  docker compose stop webapi
+
+Aplicar migraciones desde el host:
+
+  dotnet ef database update --project .\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj --startup-project .\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Después levantar nuevamente:
+
+  docker compose up -d webapi
+  Invoke-WebRequest http://localhost:5000/health
+
+Verificar el historial de migraciones:
+
+  psql "host=localhost port=5432 dbname=AsistenciaDb user=postgres" -c 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId";'
+
+Debe aparecer como última migración aplicada 20261211085542_AgregarSyncUUIDAsistencias si la base parte de la migración inicial disponible en el proyecto. Si aparece otra situación, revisar el historial antes de ejecutar cambios.
+
+Una vez aplicadas las migraciones y creados los usuarios iniciales por la API, ejecutar el seed-data.sql completo. Confirmar COMMIT y validar las cantidades indicadas al comienzo de esta guía.
+
+PASO 6. VALIDAR SWAGGER Y LOGIN
+
+Abrir:
+
+  http://localhost:5000/swagger
+
+1. Ejecutar POST /api/auth/login con el email y contraseña configurados para Admin o Preceptor.
+2. Copiar token.
+3. Pulsar Authorize y escribir Bearer <TOKEN>.
+4. Ejecutar un GET protegido, por ejemplo GET /api/materias.
+5. Ejecutar GET /api/reportes/resumen?desde=2026-01-01&hasta=2026-12-31 con Admin o Preceptor, o usar un rango que incluya CURRENT_DATE del seed.
+6. Probar /health sin token: debe responder HTTP 200.
+7. Probar un endpoint protegido sin token: debe responder HTTP 401.
+8. Probar reportes con Docente: debe responder HTTP 403.
+
+PASO 7. CONFIGURACIÓN DE PRODUCCIÓN
+
+7.1. PostgreSQL/Neon
+
+1. Crear una base separada de desarrollo y otra de producción.
+2. Crear un usuario con los permisos mínimos necesarios.
+3. Configurar ConnectionStrings__Asistencia en el secreto del proveedor.
+4. Aplicar las migraciones de producción mediante el procedimiento controlado del proveedor.
+5. Ejecutar el seed solo si se desea cargar datos iniciales de prueba; no cargar el seed de demostración en una base productiva con datos reales sin autorización.
+6. Probar desde el contenedor que la conexión funciona.
+7. No usar host.docker.internal fuera del entorno local: ese nombre sirve para que el contenedor Docker local llegue al PostgreSQL del host.
+
+7.2. CORS
+
+Configurar Cors:AllowedOrigins en el backend con el origen exacto del frontend, incluyendo esquema y puerto cuando corresponda.
+
+En desarrollo, el backend agrega http://localhost:5173 automáticamente si está en Development. Docker usa Production, por lo que el origen productivo debe estar configurado explícitamente en la configuración de producción.
+
+No usar * con autenticación.
+
+7.3. HTTPS
+
+Publicar detrás de un proxy o ingress con certificado válido. Redirigir HTTP a HTTPS. Configurar VITE_API_URL antes de construir el frontend con la URL pública de la API, por ejemplo:
+
+  VITE_API_URL=https://api.ejemplo.com
+
+El valor se incorpora en el build de Vite. Si se cambia, hay que volver a ejecutar npm run build y publicar nuevamente dist.
+
+7.4. Data Protection
+
+Configurar un volumen o almacenamiento persistente para las claves de Data Protection si la aplicación llega a depender de ellas. Verificar que un reinicio del contenedor no invalide cookies o tokens que dependan de esas claves.
+
+7.5. Logs y monitoreo
+
+Conservar logs estructurados del contenedor y configurar una alerta cuando /health no responda HTTP 200. No registrar JWT, passwords ni DB_PASSWORD.
+
+PASO 8. PUBLICAR EL FRONTEND REACT/VITE
+
+El repositorio actual no contiene un servicio frontend en docker-compose. El frontend se publica como archivos estáticos generados por Vite.
+
+Antes del build de producción:
+
+1. Configurar VITE_API_URL con la URL HTTPS pública de la API.
+2. Desde frontend ejecutar:
+
+  npm ci
+  npm run lint
+  npm run build
+
+3. Publicar el contenido de frontend/dist en el hosting HTTPS elegido.
+4. Configurar fallback de rutas a index.html si el hosting lo requiere para una SPA.
+5. Verificar que public/sw.js se publique como /sw.js en la raíz del sitio.
+
+Después de publicar, abrir la URL productiva y verificar:
+
+1. Login.
+2. Carga de materias, alumnos, asignaciones y clases según el rol.
+3. Registro online de entrada.
+4. Registro online de asistencia de aula.
+5. Registro de retiro por Preceptor con motivo obligatorio.
+6. Registro offline y sincronización.
+7. DevTools > Application > Service Workers muestra /sw.js activated.
+8. IndexedDB conserva la cola mientras la API está caída y la vacía después de una sincronización exitosa.
+9. CORS permite el origen real del frontend.
+
+PASO 9. PRUEBA DE ROLLBACK Y RESTAURACIÓN
+
+1. Registrar la imagen o tag actual:
+
+  docker image ls
+
+2. Anotar el tag de la versión anterior y conservarlo.
+3. No ejecutar docker image prune antes de cerrar la ventana de rollback.
+4. Si falla la versión nueva, detenerla:
+
+  docker compose down
+
+5. Restaurar el backup en una base de recuperación o en la base productiva solo con aprobación:
+
+  pg_restore -h HOST -p 5432 -U postgres -d AsistenciaDb --clean --if-exists C:\Backups\Asistencia\ARCHIVO.dump
+
+6. Volver a desplegar la imagen anterior.
+7. Comprobar:
+
+  Invoke-WebRequest https://api.ejemplo.com/health
+  Invoke-WebRequest https://api.ejemplo.com/openapi/v1.json
+
+8. Probar login y una consulta protegida.
+9. Probar el frontend publicado y una operación de sincronización.
+10. Documentar hora, backup utilizado, imagen restaurada y resultado.
+
+No restaurar una base productiva sin aprobación y sin verificar que el backup corresponde a la versión que se quiere recuperar.
+
+PASO 10. CRITERIO DE APROBACIÓN
+
+La fase local queda aprobada cuando:
+
+- Docker inicia correctamente.
+- PostgreSQL responde y la API puede conectarse.
+- /health responde HTTP 200.
+- Swagger abre correctamente.
+- Login devuelve un JWT.
+- Un endpoint protegido responde 401 sin token.
+- Un rol incorrecto recibe 403.
+- Las migraciones aparecen en __EFMigrationsHistory.
+- seed-data.sql se ejecuta y confirma con COMMIT.
+- Las cantidades del seed coinciden con la estructura esperada.
+- El frontend Vite carga en localhost:5173.
+- El frontend puede consultar la API en localhost:5000.
+- La prueba offline guarda operaciones en IndexedDB.
+- La sincronización aplica las operaciones sin duplicarlas.
+
+La fase productiva queda aprobada únicamente después de completar:
+
+- dominio;
+- CORS;
+- HTTPS;
+- secretos nuevos y fuera del repositorio;
+- PostgreSQL productivo;
+- migraciones aplicadas;
+- decisión explícita sobre carga del seed;
+- persistencia de claves de Data Protection si corresponde;
+- logs y monitoreo;
+- backup probado;
+- rollback probado;
+- frontend HTTPS construido con la VITE_API_URL productiva;
+- Service Worker activado;
+- login, roles, asistencia online, asistencia offline, sincronización y reportes verificados.
+
+============================================================
+PIPELINE FINAL RECOMENDADO
+============================================================
+
+Para terminar el proyecto de forma ordenada, seguir siempre este pipeline:
+
+1. Iniciar PostgreSQL local y verificar puerto 5432.
+2. Revisar backend/.env sin exponer secretos.
+3. Aplicar migraciones.
+4. Ejecutar dotnet build .\Asistencia.slnx.
+5. Levantar Docker con docker compose up -d --build.
+6. Verificar /health en localhost:5000.
+7. Ejecutar seed-data.sql si la base necesita los datos de prueba.
+8. Verificar login y Swagger.
+9. Desde frontend ejecutar npm ci, npm run lint y npm run build.
+10. Para desarrollo, ejecutar npm run dev -- --host 0.0.0.0 y abrir localhost:5173.
+11. Completar pruebas de la sección 7.
+12. Completar pruebas de la sección 8.
+13. Crear backup antes de cualquier migración o cambio productivo.
+14. Configurar secretos, PostgreSQL productivo, CORS y HTTPS.
+15. Construir nuevamente el frontend con la VITE_API_URL productiva.
+16. Publicar la API Docker y el contenido de dist.
+17. Probar login, roles, reportes, online, offline y sincronización.
+18. Ejecutar y documentar una prueba de rollback.
+19. Considerar el proyecto terminado solo cuando pasen los criterios de aprobación local y productivo.

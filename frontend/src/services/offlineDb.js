@@ -35,6 +35,7 @@ export async function addPendingSync(operation) {
         ...operation,
         syncStatus: 'Pendiente',
         intentos: 0,
+        nextAttemptAt: null,
         savedAt: new Date().toISOString(),
       });
     };

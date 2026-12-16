@@ -25,16 +25,19 @@ export function Layout({ activeView, onChangeView, children }) {
     inconsistencias,
     showToast,
     toast,
+    conflictos,
+    descartarConflicto,
   } = useAppData();
   const [now, setNow] = useState(() => new Date());
+  const [conflictModal, setConflictModal] = useState(false);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
     return () => window.clearInterval(timer);
   }, []);
 
   const dateText = now.toLocaleDateString('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
-  const timeText = now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const timeText = now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 
   const navItems = [];
   if (user.rol === 'Preceptor' || user.rol === 'Admin') {
@@ -121,6 +124,34 @@ export function Layout({ activeView, onChangeView, children }) {
           })}
         </nav>
 
+        <div className="sidebar-footer">
+          <div className="status-group sidebar-status-group">
+            <span className={`conn-pill ${isOnline ? 'online' : 'offline'}`}>
+              {isOnline ? <Wifi size={15} /> : <WifiOff size={15} />}
+              {isOnline ? 'Conectado' : `Sin conexión · Guardado local${pendingCount > 0 ? ` (${pendingCount})` : ''}`}
+            </span>
+
+            {pendingCount > 0 && (
+              <button type="button" className="btn btn-primary btn-sm sidebar-action" onClick={handleSync} disabled={isSyncing || !isOnline}>
+                <RefreshCw size={14} />
+                {isSyncing ? 'Sincronizando...' : `Sincronizar (${pendingCount})`}
+              </button>
+            )}
+            {conflictos.length > 0 && (
+              <button
+                type="button"
+                className="sidebar-conflict"
+                onClick={() => setConflictModal(true)}
+              >
+                {conflictos.length} conflicto(s) para revisar
+              </button>
+            )}
+            <button type="button" className="btn btn-secondary btn-sm sidebar-action" onClick={() => setSimulatedOffline((v) => !v)}>
+              {simulatedOffline ? 'Volver a conectar' : 'Probar sin internet'}
+            </button>
+          </div>
+        </div>
+
       </aside>
 
       <div className="main-area">
@@ -134,41 +165,40 @@ export function Layout({ activeView, onChangeView, children }) {
               <span>{dateText}</span>
               <strong>{timeText}</strong>
             </div>
-            <div className="status-group">
-            <span className={`conn-pill ${isOnline ? 'online' : 'offline'}`}>
-              {isOnline ? <Wifi size={15} /> : <WifiOff size={15} />}
-              {isOnline
-                ? 'Conectado'
-                : `Sin conexión · Guardado local${pendingCount > 0 ? ` (${pendingCount})` : ''}`}
-            </span>
-
-            {pendingCount > 0 && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={handleSync}
-                disabled={isSyncing || !isOnline}
-              >
-                <RefreshCw size={14} />
-                {isSyncing ? 'Sincronizando...' : `Sincronizar (${pendingCount})`}
-              </button>
-            )}
-
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setSimulatedOffline((v) => !v)}
-              title="Permite probar cómo funciona la app cuando se corta internet"
-            >
-              {simulatedOffline ? 'Volver a conectar' : 'Probar sin internet'}
-            </button>
-            </div>
           </div>
         </header>
 
         <main className="content">{children}</main>
       </div>
 
+      {conflictModal && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Conflictos de sincronización">
+          <div className="modal-card conflict-modal-card">
+            <h3 style={{ marginTop: 0 }}>Conflictos de sincronización</h3>
+            {conflictos.map((conflicto) => (
+              <div className="conflict-item" key={conflicto.operacionId}>
+                <strong>{conflicto.entidad}</strong>
+                <div>{conflicto.claveUnica || conflicto.operacionId}</div>
+                <p style={{ color: 'var(--danger)', marginBottom: 6 }}>{conflicto.ultimoError || 'El servidor rechazó el cambio.'}</p>
+                <small>Revisá el dato original. Si el servidor ya aplicó el cambio, descartá este conflicto.</small>
+              </div>
+            ))}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+              {conflictos.map((conflicto) => (
+                <button
+                  key={`descartar-${conflicto.operacionId}`}
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={async () => await descartarConflicto(conflicto.operacionId)}
+                >
+                  Descartar {conflicto.entidad}
+                </button>
+              ))}
+              <button type="button" className="btn btn-secondary" onClick={() => setConflictModal(false)}>Cerrar</button>
+            </div>
+          </div>
+        </div>
+      )}
       {toast && <div className="toast">{toast.message}</div>}
     </div>
   );

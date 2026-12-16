@@ -30,6 +30,7 @@ export function AdminPage() {
 
   const [tab, setTab] = useState('alumnos');
   const [filtroCurso, setFiltroCurso] = useState('');
+  const [filtroMateriaAsignacion, setFiltroMateriaAsignacion] = useState('');
   const [busqueda, setBusqueda] = useState('');
 
   // Modal Alumno
@@ -40,7 +41,7 @@ export function AdminPage() {
   const [docenteFormOpen, setDocenteFormOpen] = useState(false);
   const [docenteEditId, setDocenteEditId] = useState(null);
   const [busquedaDocente, setBusquedaDocente] = useState('');
-  // Form Asignación
+  const [asignacionModal, setAsignacionModal] = useState(false);
   const [nuevaAsig, setNuevaAsig] = useState({
     curso: 1,
     materiaId: 1,
@@ -123,6 +124,10 @@ export function AdminPage() {
       docenteId: Number(nuevaAsig.docenteId),
     });
     if (!res.ok) showToast(res.error, 'warn');
+    else {
+      showToast('Asignación creada.');
+      setAsignacionModal(false);
+    }
   };
 
   return (
@@ -151,7 +156,14 @@ export function AdminPage() {
           className={`tab-btn ${tab === 'docentes' ? 'active' : ''}`}
           onClick={() => setTab('docentes')}
         >
-          Docentes y Asignaciones
+          Docentes ({docentes.filter((d) => d.activo).length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${tab === 'asignaciones' ? 'active' : ''}`}
+          onClick={() => setTab('asignaciones')}
+        >
+          Asignaciones ({asignaciones.length})
         </button>
         <button
           type="button"
@@ -282,8 +294,7 @@ export function AdminPage() {
       )}
 
       {tab === 'docentes' && (
-        <div className="grid-2">
-          <div className="card">
+        <div className="admin-wide-card card">
             <div className="section-heading">
               <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Docentes activos</h2>
               <button
@@ -405,85 +416,35 @@ export function AdminPage() {
               </table>
             </div>
           </div>
+      )}
 
-          <div className="card">
-            <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Asignación Curso + Materia + Docente</h2>
-            <form onSubmit={handleAddAsignacion} style={{ marginBottom: 16 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <select
-                  className="select"
-                  value={nuevaAsig.curso}
-                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, curso: e.target.value })}
-                >
-                  {CURSOS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="select"
-                  value={nuevaAsig.materiaId}
-                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, materiaId: e.target.value })}
-                >
-                  {materias.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <select
-                  className="select"
-                  value={nuevaAsig.docenteId}
-                  onChange={(e) => setNuevaAsig({ ...nuevaAsig, docenteId: e.target.value })}
-                >
-                  {docentes
-                    .filter((d) => d.activo)
-                    .map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.apellido}, {d.nombre}
-                      </option>
-                    ))}
-                </select>
-                <button type="submit" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
-                  Asignar
-                </button>
-              </div>
-            </form>
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Curso</th>
-                    <th>Materia</th>
-                    <th>Docente</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {asignaciones.map((asig) => {
-                    const doc = docentes.find((d) => d.id === asig.docenteId);
-                    const mat = materias.find((m) => m.id === asig.materiaId);
-                    return (
-                      <tr key={asig.id}>
-                        <td>{asig.curso}° Año</td>
-                        <td>{mat?.nombre}</td>
-                        <td>{doc ? `${doc.apellido}, ${doc.nombre}` : '—'}</td>
-                      </tr>
-                    );
-                  })}
-                  {asignaciones.length === 0 && (
-                    <tr>
-                      <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                        No hay asignaciones activas.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+      {tab === 'asignaciones' && (
+        <div className="admin-wide-card card">
+          <div className="section-heading">
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Asignaciones de curso, materia y docente</h2>
+              <p className="page-subtitle">Filtrá las asignaciones existentes o agregá una nueva.</p>
             </div>
+            <button type="button" className="btn btn-primary" onClick={() => setAsignacionModal(true)}><Plus size={18} /> Asignar</button>
+          </div>
+          <div className="admin-filters">
+            <select className="select" value={filtroCurso} onChange={(e) => setFiltroCurso(e.target.value)}>
+              <option value="">Todos los cursos</option>
+              {CURSOS.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            </select>
+            <select className="select" value={filtroMateriaAsignacion} onChange={(e) => setFiltroMateriaAsignacion(e.target.value)}>
+              <option value="">Todas las materias</option>
+              {materias.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+            </select>
+          </div>
+          <div className="table-wrap">
+            <table><thead><tr><th>Curso</th><th>Materia</th><th>Docente</th></tr></thead><tbody>
+              {asignaciones.filter((a) => (!filtroCurso || a.curso === Number(filtroCurso)) && (!filtroMateriaAsignacion || a.materiaId === Number(filtroMateriaAsignacion))).map((asig) => {
+                const doc = docentes.find((d) => d.id === asig.docenteId);
+                const mat = materias.find((m) => m.id === asig.materiaId);
+                return <tr key={asig.id}><td>{asig.curso}° Año</td><td>{mat?.nombre || asig.materiaNombre || '—'}</td><td>{doc ? `${doc.apellido}, ${doc.nombre}` : asig.docenteNombre || '—'}</td></tr>;
+              })}
+            </tbody></table>
           </div>
         </div>
       )}
@@ -505,6 +466,20 @@ export function AdminPage() {
                 {m.nombre}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {asignacionModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <h3 style={{ marginTop: 0 }}>Nueva asignación</h3>
+            <form onSubmit={handleAddAsignacion}>
+              <div className="field"><label>Curso</label><select className="select" value={nuevaAsig.curso} onChange={(e) => setNuevaAsig({ ...nuevaAsig, curso: e.target.value })}>{CURSOS.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></div>
+              <div className="field"><label>Materia</label><select className="select" value={nuevaAsig.materiaId} onChange={(e) => setNuevaAsig({ ...nuevaAsig, materiaId: e.target.value })}>{materias.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></div>
+              <div className="field"><label>Docente</label><select className="select" value={nuevaAsig.docenteId} onChange={(e) => setNuevaAsig({ ...nuevaAsig, docenteId: e.target.value })}>{docentes.filter((d) => d.activo).map((d) => <option key={d.id} value={d.id}>{d.apellido}, {d.nombre}</option>)}</select></div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button type="button" className="btn btn-secondary" onClick={() => setAsignacionModal(false)}>Cancelar</button><button type="submit" className="btn btn-primary">Asignar</button></div>
+            </form>
           </div>
         </div>
       )}
