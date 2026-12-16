@@ -58,6 +58,7 @@ export const api = {
   getMe: async () => normalizeProfile(await request('/api/auth/me')),
   logout: () => post('/api/auth/logout', {}),
   getAlumnos: (curso = null) => request(curso ? `/api/alumnos?curso=${curso}` : '/api/alumnos'),
+  getAlumno: (id) => request(`/api/alumnos/${id}`),
   getMaterias: () => request('/api/materias'),
   getDocentes: () => request('/api/docentes'),
   getAsignaciones: (curso = null) => request(curso ? `/api/asignaciones?curso=${curso}` : '/api/asignaciones'),

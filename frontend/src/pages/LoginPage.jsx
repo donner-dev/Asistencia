@@ -1,7 +1,7 @@
 import { Eye, EyeOff, GraduationCap, LogIn } from 'lucide-react';
 import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { RegisterPage } from './RegisterPage';
 
 function readFieldErrors(errors = {}) {
   return Object.entries(errors).reduce((result, [field, messages]) => {
@@ -15,15 +15,14 @@ function readFieldErrors(errors = {}) {
 
 export function LoginPage() {
   const { login } = useAuth();
-  const [registerMode, setRegisterMode] = useState(false);
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
-
-  if (registerMode) return <RegisterPage onSwitchToLogin={() => setRegisterMode(false)} />;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -42,6 +41,8 @@ export function LoginPage() {
     setLoading(true);
     try {
       await login(email.trim(), password);
+      const returnUrl = searchParams.get('returnUrl');
+      navigate(returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/', { replace: true });
     } catch (error) {
       setErrors(readFieldErrors(error.errors));
       setServerError(error.message || 'No se pudo iniciar sesión. Intentá nuevamente.');
@@ -112,9 +113,9 @@ export function LoginPage() {
             <LogIn size={18} /> {loading ? 'Ingresando...' : 'Ingresar'}
           </button>
         </form>
-        <button type="button" className="btn btn-secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setRegisterMode(true)}>
+        <Link to="/register" className="btn btn-secondary" style={{ width: '100%', marginTop: 12, textAlign: 'center', textDecoration: 'none' }}>
           Crear una cuenta
-        </button>
+        </Link>
       </div>
     </div>
   );

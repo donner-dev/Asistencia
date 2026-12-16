@@ -6,14 +6,16 @@ import {
   LogOut,
   RefreshCw,
   Settings,
+  UsersRound,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
 
-export function Layout({ activeView, onChangeView, children }) {
+export function Layout() {
   const { user, logout } = useAuth();
   const {
     isOnline,
@@ -69,6 +71,13 @@ export function Layout({ activeView, onChangeView, children }) {
       icon: Settings,
     });
   }
+  if (user.rol === 'Preceptor' || user.rol === 'Admin') {
+    navItems.push({
+      id: 'alumnos',
+      label: 'Alumnos',
+      icon: UsersRound,
+    });
+  }
 
   const handleSync = async () => {
     const result = await syncPending();
@@ -110,16 +119,15 @@ export function Layout({ activeView, onChangeView, children }) {
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
-              <button
+              <NavLink
                 key={item.id}
-                type="button"
-                className={`nav-item ${activeView === item.id ? 'active' : ''}`}
-                onClick={() => onChangeView(item.id)}
+                to={`/${item.id}`}
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
                 {item.badge ? <span className="nav-badge">{item.badge}</span> : null}
-              </button>
+              </NavLink>
             );
           })}
         </nav>
@@ -168,7 +176,8 @@ export function Layout({ activeView, onChangeView, children }) {
           </div>
         </header>
 
-        <main className="content">{children}</main>
+        <main className="content"><Outlet /></main>
+        <footer className="app-footer">La Palmira · Asistencia Escolar · © {new Date().getFullYear()}</footer>
       </div>
 
       {conflictModal && (
