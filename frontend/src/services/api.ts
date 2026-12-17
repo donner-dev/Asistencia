@@ -1,6 +1,6 @@
 import type { Usuario } from '../types';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
 let onUnauthorized: (() => void) | null = null;
 
 type ApiError = Error & { status?: number; errors?: Record<string, string | string[]> };

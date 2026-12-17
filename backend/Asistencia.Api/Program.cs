@@ -7,6 +7,8 @@ using Asistencia_PresentationLayer.Seed;
 using Asistencia_PresentationLayer.Swagger;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Asistencia_DataAccessLayer.Models;
 using Microsoft.IdentityModel.Tokens;
@@ -188,11 +190,26 @@ builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
 builder.Services.AddScoped<IRelojService, RelojService>();
 builder.Services.AddScoped<IReportesService, ReportesService>();
 var app = builder.Build();
+
+if (string.Equals(app.Configuration["Database:MigrateOnStartup"], "true", StringComparison.OrdinalIgnoreCase))
+{
+  using var scope = app.Services.CreateScope();
+  scope.ServiceProvider.GetRequiredService<AsistenciaDbContext>().Database.Migrate();
+}
+
 await UsuariosIniciales.CrearAsync(app.Services, app.Configuration);
 //init users superiores, solo si no están hechos ya
 
 
 // Configure the HTTP request pipeline.
+var forwardedHeadersOptions = new ForwardedHeadersOptions
+{
+  ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedHeadersOptions.KnownIPNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedHeadersOptions);
+
 app.UseExceptionHandler(errorApp => errorApp.Run(async context => {
   Exception? exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
   app.Logger.LogError(exception, "Unhandled exception while processing {Method} {Path}", context.Request.Method, context.Request.Path);
@@ -203,6 +220,20 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context => {
       detail: app.Environment.IsDevelopment() ? exception?.Message : "An unexpected error occurred.")
     .ExecuteAsync(context);
 }));
+
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+  OnPrepareResponse = context =>
+  {
+    string fileName = Path.GetFileName(context.File.Name);
+    if (fileName.Equals("index.html", StringComparison.OrdinalIgnoreCase)
+        || fileName.Equals("sw.js", StringComparison.OrdinalIgnoreCase))
+    {
+      context.Context.Response.Headers.CacheControl = "no-cache";
+    }
+  }
+});
 
 app.MapOpenApi();
 
@@ -231,6 +262,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHealthChecks("/health");
+app.MapGet("/health", () => Results.Text("ok")).AllowAnonymous();
+app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));
+app.MapFallbackToFile("index.html");
 
 app.Run();
