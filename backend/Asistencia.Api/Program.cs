@@ -250,6 +250,11 @@ app.Use(async (context, next) =>
       && context.Request.Headers.TryGetValue("Origin", out var originHeader)
       && !allowedOrigins.Contains(originHeader.ToString()))
   {
+    app.Logger.LogWarning(
+        "Rejected cross-origin write request from {Origin} to {Method} {Path}",
+        originHeader.ToString(),
+        method,
+        context.Request.Path);
     context.Response.StatusCode = StatusCodes.Status403Forbidden;
     return;
   }
