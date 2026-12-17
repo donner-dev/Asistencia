@@ -1,4 +1,4 @@
-﻿using Asistencia_DataAccessLayer.Models;
+using Asistencia_DataAccessLayer.Models;
 using Microsoft.AspNetCore.Identity;
 
 namespace Asistencia_PresentationLayer.Seed;
@@ -16,16 +16,27 @@ public static class UsuariosIniciales {
       }
     }
 
-    string? adminEmail = configuracion["Seed:AdminEmail"];
-    string? adminPassword = configuracion["Seed:AdminPassword"];
-    string? preceptorEmail = configuracion["Seed:PreceptorEmail"];
-    string? preceptorPassword = configuracion["Seed:PreceptorPassword"];
+    string? adminEmail = ReadSeedValue(configuracion, "Seed:AdminEmail", "SEED_ADMIN_EMAIL");
+    string? adminPassword = ReadSeedValue(configuracion, "Seed:AdminPassword", "SEED_ADMIN_PASSWORD");
+    string? preceptorEmail = ReadSeedValue(configuracion, "Seed:PreceptorEmail", "SEED_PRECEPTOR_EMAIL");
+    string? preceptorPassword = ReadSeedValue(configuracion, "Seed:PreceptorPassword", "SEED_PRECEPTOR_PASSWORD");
     if (string.IsNullOrWhiteSpace(adminEmail) || string.IsNullOrWhiteSpace(adminPassword)
-        || string.IsNullOrWhiteSpace(preceptorEmail) || string.IsNullOrWhiteSpace(preceptorPassword))
-      throw new InvalidOperationException("Faltan los datos de la sección Seed en los secretos.");
+        || string.IsNullOrWhiteSpace(preceptorEmail) || string.IsNullOrWhiteSpace(preceptorPassword)) {
+      ILogger logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(UsuariosIniciales));
+      logger.LogWarning(
+          "Se omite la creación de usuarios iniciales: configure Seed__AdminEmail, Seed__AdminPassword, "
+          + "Seed__PreceptorEmail y Seed__PreceptorPassword (también se aceptan los nombres SEED_* equivalentes). "
+          + "La API continuará sin crear las cuentas iniciales.");
+      return;
+    }
 
     await EnsureSeedUser(userManager, adminEmail, adminPassword, "Admin", "Admin", "Sistema");
     await EnsureSeedUser(userManager, preceptorEmail, preceptorPassword, "Preceptor", "Preceptor", "Sistema");
+  }
+
+  private static string? ReadSeedValue(IConfiguration configuracion, string key, string legacyKey) {
+    string? value = configuracion[key];
+    return string.IsNullOrWhiteSpace(value) ? configuracion[legacyKey] : value;
   }
 
   private static async Task EnsureSeedUser(
