@@ -1,54 +1,54 @@
-﻿using Asistencia_BusinessLayer.Services;
-using Asistencia_DataAccessLayer.Models;
-using Asistencia_DataAccessLayer.Models.enums;
-using Asistencia_DataAccessLayer.Repositories;
+﻿using Asistencia_DataAccessLayer.Models;
+using Microsoft.AspNetCore.Identity;
 
 namespace Asistencia_PresentationLayer.Seed;
 
 public static class UsuariosIniciales {
-  public static void Crear(IServiceProvider servicios, IConfiguration configuracion) {
-    using (IServiceScope scope = servicios.CreateScope()) {
-      IUsuarioRepository usuarioRepository =
-          scope.ServiceProvider.GetRequiredService<IUsuarioRepository>();
-      IPasswordService passwordService =
-          scope.ServiceProvider.GetRequiredService<IPasswordService>();
+  public static async Task CrearAsync(IServiceProvider servicios, IConfiguration configuracion) {
+    using IServiceScope scope = servicios.CreateScope();
+    RoleManager<RolIdentity> roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<RolIdentity>>();
+    UserManager<Usuario> userManager = scope.ServiceProvider.GetRequiredService<UserManager<Usuario>>();
 
-      List<Usuario> existentes = usuarioRepository.ObtenerTodos();
-
-      if (existentes.Count > 0) {
-        return;   // ya hay usuarios: no se hace nada
+    foreach (string roleName in new[] { "Admin", "Preceptor", "Docente" }) {
+      if (!await roleManager.RoleExistsAsync(roleName)) {
+        IdentityResult roleResult = await roleManager.CreateAsync(new RolIdentity { Name = roleName });
+        EnsureSuccess(roleResult, $"No se pudo crear el rol {roleName}.");
       }
-
-      string? adminEmail = configuracion["Seed:AdminEmail"];
-      string? adminPassword = configuracion["Seed:AdminPassword"];
-      string? preceptorEmail = configuracion["Seed:PreceptorEmail"];
-      string? preceptorPassword = configuracion["Seed:PreceptorPassword"];
-
-      if (adminEmail == null || adminPassword == null ||
-          preceptorEmail == null || preceptorPassword == null) {
-        throw new InvalidOperationException(
-            "Faltan los datos de la sección Seed en los secretos.");
-      }
-
-      Usuario admin = new Usuario();
-      admin.Email = adminEmail;
-      admin.PasswordHash = passwordService.Hashear(adminPassword);
-      admin.Rol = RolUsuario.Admin;
-      admin.Nombre = "Admin";
-      admin.Apellido = "Sistema";
-      admin.Activo = true;
-
-      Usuario preceptor = new Usuario();
-      preceptor.Email = preceptorEmail;
-      preceptor.PasswordHash = passwordService.Hashear(preceptorPassword);
-      preceptor.Rol = RolUsuario.Preceptor;
-      preceptor.Nombre = "Preceptor";
-      preceptor.Apellido = "Sistema";
-      preceptor.Activo = true;
-
-      usuarioRepository.Agregar(admin);
-      usuarioRepository.Agregar(preceptor);
-      usuarioRepository.Guardar();
     }
+
+    string? adminEmail = configuracion["Seed:AdminEmail"];
+    string? adminPassword = configuracion["Seed:AdminPassword"];
+    string? preceptorEmail = configuracion["Seed:PreceptorEmail"];
+    string? preceptorPassword = configuracion["Seed:PreceptorPassword"];
+    if (string.IsNullOrWhiteSpace(adminEmail) || string.IsNullOrWhiteSpace(adminPassword)
+        || string.IsNullOrWhiteSpace(preceptorEmail) || string.IsNullOrWhiteSpace(preceptorPassword))
+      throw new InvalidOperationException("Faltan los datos de la sección Seed en los secretos.");
+
+    await EnsureSeedUser(userManager, adminEmail, adminPassword, "Admin", "Admin", "Sistema");
+    await EnsureSeedUser(userManager, preceptorEmail, preceptorPassword, "Preceptor", "Preceptor", "Sistema");
+  }
+
+  private static async Task EnsureSeedUser(
+      UserManager<Usuario> userManager, string email, string password, string role, string nombre, string apellido) {
+    if (await userManager.FindByEmailAsync(email) is not null)
+      return;
+
+    Usuario user = new() {
+      UserName = email.Trim(),
+      Email = email.Trim(),
+      Nombre = nombre,
+      Apellido = apellido,
+      Activo = true
+    };
+    IdentityResult createResult = await userManager.CreateAsync(user, password);
+    EnsureSuccess(createResult, $"No se pudo crear el usuario inicial {email}.");
+
+    IdentityResult roleResult = await userManager.AddToRoleAsync(user, role);
+    EnsureSuccess(roleResult, $"No se pudo asignar el rol {role} al usuario inicial {email}.");
+  }
+
+  private static void EnsureSuccess(IdentityResult result, string message) {
+    if (!result.Succeeded)
+      throw new InvalidOperationException($"{message} {string.Join(" ", result.Errors.Select(error => error.Description))}");
   }
 }

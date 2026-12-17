@@ -7,7 +7,10 @@ using Asistencia_PresentationLayer.Seed;
 using Asistencia_PresentationLayer.Swagger;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Asistencia_DataAccessLayer.Models;
 using Microsoft.IdentityModel.Tokens;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +28,28 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 //inyec de dependencias
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
+builder.Services.AddHealthChecks();
+
+string[] frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+if (frontendOrigins.Length == 0)
+{
+    throw new InvalidOperationException("Configure Cors:AllowedOrigins con los orígenes permitidos del frontend.");
+}
+
+string? cookieSameSiteValue = builder.Configuration["Auth:CookieSameSite"];
+if (!Enum.TryParse(cookieSameSiteValue, ignoreCase: true, out SameSiteMode cookieSameSite)
+    || cookieSameSite is not SameSiteMode.Lax and not SameSiteMode.None)
+{
+    throw new InvalidOperationException("Configure Auth:CookieSameSite como Lax o None.");
+}
+
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
+    policy.WithOrigins(frontendOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 builder.Services.AddOpenApi(options => {
   options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
@@ -33,10 +57,33 @@ builder.Services.AddOpenApi(options => {
 
 
 // coso base de datos
+var connectionString = builder.Configuration.GetConnectionString("Asistencia");
+var dbPassword = builder.Configuration["DB_PASSWORD"];
+if (!string.IsNullOrWhiteSpace(dbPassword))
+{
+    var connectionBuilder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
+    {
+        Password = dbPassword
+    };
+    connectionString = connectionBuilder.ConnectionString;
+}
+
 builder.Services.AddDbContext<AsistenciaDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Asistencia"))
+    options.UseNpgsql(connectionString)
     );
 
+builder.Services.AddIdentity<Usuario, RolIdentity>(options =>
+{
+    options.User.RequireUniqueEmail = true;
+    options.Password.RequiredLength = 8;
+    options.Password.RequireDigit = false;
+    options.Password.RequireLowercase = false;
+    options.Password.RequireUppercase = false;
+    options.Password.RequireNonAlphanumeric = false;
+})
+    .AddEntityFrameworkStores<AsistenciaDbContext>()
+    .AddDefaultTokenProviders();
+builder.Services.AddScoped<IPasswordHasher<Usuario>, MigratingPasswordHasher>();
 
 //config token (viene de secrets) y si tan secreto es pq esta aca?
 string? jwtKey = builder.Configuration["Jwt:Key"];
@@ -60,7 +107,12 @@ builder.Services.AddSingleton(jwtSettings);
 byte[] claveBytes = Encoding.UTF8.GetBytes(jwtSettings.Key);
 SymmetricSecurityKey claveFirma = new SymmetricSecurityKey(claveBytes);
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(options =>
+    {
+      options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+      options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+      options.DefaultForbidScheme = JwtBearerDefaults.AuthenticationScheme;
+    })
     .AddJwtBearer(options => {
       options.MapInboundClaims = false;
       options.TokenValidationParameters = new TokenValidationParameters {
@@ -74,6 +126,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         ClockSkew = TimeSpan.Zero,
         NameClaimType = "sub",
         RoleClaimType = "role"
+      };
+      options.Events = new JwtBearerEvents
+      {
+        OnMessageReceived = context =>
+        {
+          if (string.IsNullOrEmpty(context.Request.Headers.Authorization)
+              && context.Request.Cookies.TryGetValue("access_token", out string? cookieToken))
+          {
+            context.Token = cookieToken;
+          }
+
+          return Task.CompletedTask;
+        }
       };
     });
 
@@ -90,16 +155,28 @@ builder.Services.AddAuthorization();
 // MAPA DE DEPENDENCIAS 
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 //conecto la interfaz con la clase implementada en sí (y todos los referentes usan la interfaz)
-builder.Services.AddScoped<IMateriaService, MateriaService>();
+
 
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 
-builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
+builder.Services.AddScoped<IDocenteRepository, DocenteRepository>();
+builder.Services.AddScoped<IDocenteService, DocenteService>();
+
 builder.Services.AddScoped<IAlumnoRepository, AlumnoRepository>();
 builder.Services.AddScoped<IAlumnoService, AlumnoService>();
+
+builder.Services.AddScoped<IMateriaService, MateriaService>();
+
+builder.Services.AddScoped<IAsignacionMateriaRepository, AsignacionMateriaRepository>();
+builder.Services.AddScoped<IAsignacionMateriaService, AsignacionMateriaService>();
+
+
+
+
 
 //presentacion usa Negocio.  Negocio usa Datos. Dto es contrato entre controller y service (traductor de BL y PL) y service hace DTO usando REPO (DAL)
 
@@ -108,26 +185,52 @@ builder.Services.AddScoped<IAlumnoService, AlumnoService>();
 
 builder.Services.AddScoped<IAsistenciaRepository, AsistenciaRepository>();
 builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
+builder.Services.AddScoped<IRelojService, RelojService>();
+builder.Services.AddScoped<IReportesService, ReportesService>();
 var app = builder.Build();
-UsuariosIniciales.Crear(app.Services, app.Configuration);
+await UsuariosIniciales.CrearAsync(app.Services, app.Configuration);
 //init users superiores, solo si no están hechos ya
 
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment()) {
-  app.MapOpenApi();
+app.UseExceptionHandler(errorApp => errorApp.Run(async context => {
+  Exception? exception = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+  app.Logger.LogError(exception, "Unhandled exception while processing {Method} {Path}", context.Request.Method, context.Request.Path);
 
-  app.UseSwaggerUI(options =>
+  await Results.Problem(
+      statusCode: StatusCodes.Status500InternalServerError,
+      title: "An unexpected error occurred.",
+      detail: app.Environment.IsDevelopment() ? exception?.Message : "An unexpected error occurred.")
+    .ExecuteAsync(context);
+}));
+
+app.MapOpenApi();
+
+app.UseSwaggerUI(options =>
+{
+  options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
+});
+
+var allowedOrigins = new HashSet<string>(frontendOrigins, StringComparer.OrdinalIgnoreCase);
+app.Use(async (context, next) =>
+{
+  string method = context.Request.Method;
+  if ((HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method))
+      && context.Request.Headers.TryGetValue("Origin", out var originHeader)
+      && !allowedOrigins.Contains(originHeader.ToString()))
   {
-    options.SwaggerEndpoint("/openapi/v1.json", "Asistencia API v1");
-  });
-}
+    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+    return;
+  }
 
-app.UseHttpsRedirection();
+  await next();
+});
 
-app.UseAuthorization();
+app.UseCors("Frontend");
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 app.Run();

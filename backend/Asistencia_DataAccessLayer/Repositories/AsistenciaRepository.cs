@@ -28,6 +28,44 @@ namespace Asistencia_DataAccessLayer.Repositories
                                   && a.Fecha == fecha);
         }
 
+        public AsistenciaDiaria? ObtenerEntradaPorSyncUUID(Guid syncUUID)
+        {
+            return _context.AsistenciasDiarias.FirstOrDefault(a => a.SyncUUID == syncUUID);
+        }
+
+        public AsistenciaClase? ObtenerClasePorSyncUUID(Guid syncUUID)
+        {
+            return _context.AsistenciasClases.FirstOrDefault(a => a.SyncUUID == syncUUID);
+        }
+
+
+        public List<AsistenciaDiaria> ObtenerEntradasPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha)
+        {
+            return _context.AsistenciasDiarias
+                .Where(a => alumnoIds.Contains(a.AlumnoId) && a.Fecha == fecha)
+                .ToList();
+        }
+
+        public List<AsistenciaDiaria> ObtenerTodasLasEntradas() =>
+            _context.AsistenciasDiarias.AsNoTracking().ToList();
+
+        public List<AsistenciaClase> ObtenerTodasLasClases() =>
+            _context.AsistenciasClases.AsNoTracking().ToList();
+
+        public List<AsistenciaClase> ObtenerClasesPorAsignacionYFecha(int asignacionMateriaId, DateOnly fecha)
+        {
+            return _context.AsistenciasClases
+                .Where(a => a.AsignacionMateriaId == asignacionMateriaId && a.Fecha == fecha)
+                .ToList();
+        }
+
+        public List<AsistenciaClase> ObtenerClasesPorAlumnosYFecha(IEnumerable<int> alumnoIds, DateOnly fecha)
+        {
+            return _context.AsistenciasClases
+                .Where(a => alumnoIds.Contains(a.AlumnoId) && a.Fecha == fecha)
+                .ToList();
+        }
+
         public List<Alumno> ObtenerAlumnosActivosPorCurso(AnioCurso curso)
         {
             return _context.Alumnos
@@ -43,6 +81,11 @@ namespace Asistencia_DataAccessLayer.Repositories
         public void RegistrarClase(AsistenciaClase asistencia)
         {
             _context.AsistenciasClases.Add(asistencia);
+        }
+
+        public void Descartar(RegistroAsistencia asistencia)
+        {
+            _context.Entry(asistencia).State = EntityState.Detached;
         }
 
         public void Guardar()

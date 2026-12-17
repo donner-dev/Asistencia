@@ -1,37 +1,130 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
 :root {
-  --primary: #0f766e;
-  --primary-hover: #0d5e58;
-  --primary-soft: #ccfbf1;
-  --primary-text: #115e59;
+    --primary: #0f766e;
+    --primary-hover: #0d5e58;
+    --primary-soft: #ccfbf1;
+    --primary-text: #115e59;
+    /**/
+    --green: #A1C455;
+    --teal: #88B7B8;
+    --gold: #DABE69;
+    --cream: #EBE5C7;
+    --dark: #2A2119;
+    --bg: #f4f7f6;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-light: #64748b;
+    --ok: #15803d;
+    --ok-bg: #dcfce7;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --danger: #b91c1c;
+    --danger-bg: #fee2e2;
+    --info: #1d4ed8;
+    --info-bg: #dbeafe;
+    --purple: #6d28d9;
+    --purple-bg: #ede9fe;
+    --radius: 14px;
+    --radius-sm: 9px;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
 
-  --bg: #f4f7f6;
-  --surface: #ffffff;
-  --surface-alt: #f8fafc;
-  --border: #e2e8f0;
+.conflict-list {
+  margin-bottom: 20px;
+  padding: 14px;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-sm);
+  background: #fff7f7;
+}
 
-  --text: #0f172a;
-  --text-muted: #475569;
-  --text-light: #64748b;
+.sidebar-status-group {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
 
-  --ok: #15803d;
-  --ok-bg: #dcfce7;
-  --warn: #b45309;
-  --warn-bg: #fef3c7;
-  --danger: #b91c1c;
-  --danger-bg: #fee2e2;
-  --info: #1d4ed8;
-  --info-bg: #dbeafe;
-  --purple: #6d28d9;
-  --purple-bg: #ede9fe;
+.sidebar-action,
+.sidebar-conflict {
+  width: 100%;
+}
 
-  --radius: 14px;
-  --radius-sm: 9px;
-  --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+.sidebar-conflict {
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.sidebar-conflict:hover {
+  background: var(--danger-bg);
+  border-radius: var(--radius-sm);
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-wide-card {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.admin-filters {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+
+.sidebar-account {
+  padding: 0 0 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-note {
+  font-size: 0.75rem;
+  color: var(--text-light);
 }
 
 * {
   box-sizing: border-box;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.current-date {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  text-transform: capitalize;
+}
+
+.current-date strong {
+  color: var(--text);
+  font-size: 0.92rem;
 }
 
 body {
@@ -52,6 +145,27 @@ textarea {
 
 button {
   cursor: pointer;
+}
+
+.password-input {
+  position: relative;
+}
+
+.password-input .input {
+  padding-right: 44px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  transform: translateY(-50%);
 }
 
 /* Layout */
@@ -256,6 +370,49 @@ button {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 20px;
+}
+
+.alumnos-card {
+  max-width: 860px;
+}
+
+.alumnos-search-field {
+  max-width: 420px;
+}
+
+.alumnos-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.alumnos-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.alumnos-list a:hover {
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.alumnos-list a span,
+.alumnos-empty {
+  color: var(--text-muted);
+}
+
+.alumnos-empty {
+  margin: 0;
 }
 
 .grid-3 {

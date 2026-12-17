@@ -38,14 +38,6 @@ public class AlumnosController : ApiControllerBase {
     return Responder(resultado);
   }
 
-  // GET api/alumnos/dni/45123456
-  [Authorize(Roles = "Admin,Preceptor")]
-  [HttpGet("dni/{dni:int}")]
-  public IActionResult ObtenerPorDni(int dni) {
-    ResultadoServicio<AlumnoDto> resultado = _alumnoService.ObtenerPorDni(dni);
-    return Responder(resultado);
-  }
-
   // POST api/alumnos
   [Authorize(Roles = "Admin")]
   [HttpPost]
@@ -73,6 +65,11 @@ public class AlumnosController : ApiControllerBase {
   [HttpDelete("{id:int}")]
   public IActionResult Eliminar(int id) {
     ResultadoServicio<AlumnoDto> resultado = _alumnoService.Eliminar(id);
+
+    if (resultado.Tipo == TipoResultado.Ok) {
+      return NoContent();
+    }
+
     return Responder(resultado);
   }
 }

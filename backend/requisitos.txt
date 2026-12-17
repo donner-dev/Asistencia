@@ -1,0 +1,50 @@
+para entregar:
+URL del repositorio de GitHub (uno solo si todo está en Next.js; si el backend es externo, como en .NET, uno por parte o un monorepo), con un README que explique cómo instalar, configurar las variables de entorno y ejecutar el proyecto.
+URL de la app deployada y funcionando.
+Proyecto cargado en Crew Control y tarea completa en Academy con estos entregables. Sin esto, el proyecto no puede ser elegido para exponer.
+__________________________________________
+
+
+
+#FRONTEND React(vite):
+1.incorporar typescript y tailwind css y diseño responsive (mobile-first)
+2. Layout raíz con navbar y footer, navegación con <Link> y páginas not-found.tsx y loading.tsx
+propias. En React: layout con React Router, página 404 propia y estados de carga.
+3. Página de listado de la entidad, con los datos traídos de su backend desde un Server Component (en React, con fetch o Axios), y página de detalle con ruta dinámica [id] (en React, /:id ).
+4. Páginas de registro y login conectadas al backend, con validación en el servidor (Server Actions + useActionState ) y mensajes de error accesibles. En React: validación en el formulario, además de la del
+backend.
+5. Manejo de la sesión: guardar el token JWT en una cookie httpOnly , enviarlo en cada pedido protegido (header Authorization ) y permitir cerrar sesión. En React, la cookie la setea y la lee el backend, y el front hace los pedidos con credentials: "include" . (Lo vemos en la clase integradora.)
+6. Al menos una ruta protegida (por ejemplo, /mi-cuenta o /admin ) que redirija a /login si no hay
+sesión.
+7. Un formulario de alta o edición de la entidad (solo con sesión iniciada), con validación y estado de envío ( isPending en Next.js; en React, el botón deshabilitado mientras se envía).
+8. Estado global para algo compartido entre componentes (carrito, favoritos o usuario logueado), con Context API, Zustand o Redux Toolkit.
+9. Al menos un componente interactivo de cliente con useState : filtros, buscador o contador.
+10. Variables de entorno: la URL del backend y los secretos en .env.local , y un .env.example en el
+repositorio con los nombres, sin los valores. En React con Vite, las variables llevan el prefijo VITE_ y llegan al navegador, así que ahí no van secretos.
+11. Deploy obligatorio: la app tiene que estar publicada y funcionando en internet
+
+BACKEND:
+1. ASP.NET Core Web API (.NET 8 o superior) con controllers y un CRUD completo de la entidad principal (listar, ver detalle, crear, editar y eliminar), con los códigos de estado correctos ( 200 , 201 , 204 , 400 , 401 , 404 ).
+2. Arquitectura N-Tier (en capas): una solución con un proyecto por capa, por ejemplo Proyecto.API (controllers), Proyecto.Services (lógica de negocio), Proyecto.Data (DbContext y repositorios) y Proyecto.Entities (entidades y DTOs). Los controllers no usan el DbContext directo: llaman a un
+servicio.
+3. Entidades bien declaradas con Entity Framework Core (code-first): clave primaria, tipos adecuados, campos obligatorios y largos máximos (Data Annotations o Fluent API), al menos una relación entre entidades (por ejemplo, uno a muchos) y migraciones para crear la base.
+4. DTOs para lo que entra y sale de la API: no devolver las entidades directamente (por ejemplo, nunca exponer el hash de la contraseña).
+5. Autenticación con ASP.NET Core Identity + JWT: registro y login con Identity (se encarga de hashear las contraseñas), un login que devuelva un token JWT, endpoints protegidos con [Authorize] y un endpoint que devuelva los datos del usuario logueado (por ejemplo, GET /api/users/me ).
+6. Inyección de dependencias: servicios y repositorios con su interfaz, registrados en Program.cs e inyectados por constructor.
+7. Validación y errores: validar los datos de entrada (Data Annotations en los DTOs) y responder errores claros, sin mostrar excepciones ni stack traces.
+8. CORS configurado para que el frontend pueda llamar a la API.
+9. Configuración sin secretos en el repo: connection string y clave del JWT fuera del código (User Secrets en local, variables de entorno en el deploy), y en el repo un ejemplo con los nombres, sin los valores.
+10. Swagger / OpenAPI habilitado para probar los endpoints.
+
+
+
+
+EXTRAS:
+* usar Identity para roles  y [Authorize(Roles = "Admin")]).
+*modo oscuro con dark: de tailwind
+*React Hook Form + Zod en el formulario mas grande (?)
+*FluentValidation para las validaciones de DTOs
+*refresh tokens para renovar la sesion sin volver a loguearse
+*dockerfile de la api
+*middleware global de errores que devuelva respuestas con formato ProblemDetails (no hicimos algo parecido?)
+*Paginacion, filtros u ordenamiento en el endpoint de listado, con query params.

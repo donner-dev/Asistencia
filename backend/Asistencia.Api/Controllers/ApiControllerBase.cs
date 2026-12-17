@@ -1,4 +1,5 @@
 ﻿using Asistencia_BusinessLayer.Common;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Asistencia_PresentationLayer.Controllers;
@@ -19,4 +20,14 @@ public abstract class ApiControllerBase : ControllerBase {
 
     return BadRequest(new { Message = resultado.Mensaje });
   }
+
+
+  //Id Usuario de quien hace el pedido (de lo q sea). Se toma del token 
+  protected int ObtenerUsuarioId() {
+    Claim? claim = User.FindFirst("sub");
+    if (claim == null) { return 0; }
+    int usuarioId = int.Parse(claim.Value);
+    return usuarioId;
+  }
+
 }

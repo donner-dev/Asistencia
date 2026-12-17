@@ -1,27 +1,37 @@
 import { AlertTriangle, BarChart3, Calendar, Search, UserCheck } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HelpBanner } from '../components/HelpBanner';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAppData } from '../context/AppDataContext';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import { CURSOS, getTodayStr } from '../data/mockData';
 
 const ESTADOS_QUE_CUENTAN_PRESENTE = ['Presente', 'Tardanza', 'TardanzaJustificada', 'Retirado'];
 
 export function ReportesPage() {
   const { alumnos, asistenciasDiarias } = useAppData();
+  const { user } = useAuth();
+  const [resumenBackend, setResumenBackend] = useState(null);
   const [tab, setTab] = useState('riesgo'); // 'riesgo' | 'mensual' | 'dia' | 'historial'
-  const [anioLectivo, setAnioLectivo] = useState(String(new Date().getFullYear()));
+  const [yearFilter, setYearFilter] = useState(String(new Date().getFullYear()));
   const [fechaDia, setFechaDia] = useState(getTodayStr());
   const [cursoDia, setCursoDia] = useState('1');
   const [busquedaAlumno, setBusquedaAlumno] = useState('');
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState(null);
 
+  useEffect(() => {
+    if (!user) return undefined;
+    api.getReporteResumen(`${yearFilter}-01-01`, `${yearFilter}-12-31`)
+      .then(setResumenBackend)
+      .catch(() => setResumenBackend(null));
+    return undefined;
+  }, [user, yearFilter]);
+
   const asistenciasDelAnio = useMemo(
     () =>
-      asistenciasDiarias.filter(
-        (r) => String(r.anioLectivo || r.fecha.slice(0, 4)) === anioLectivo
-      ),
-    [asistenciasDiarias, anioLectivo]
+      asistenciasDiarias.filter((record) => record.fecha?.slice(0, 4) === yearFilter),
+    [asistenciasDiarias, yearFilter]
   );
 
   // Cálculo estadístico por alumno
@@ -90,7 +100,7 @@ export function ReportesPage() {
         return {
           ...al,
           estado: reg ? reg.estado : 'Pendiente',
-          hora: reg?.hora || '—',
+          horaIngreso: reg?.horaIngreso || '—',
           horaRetiro: reg?.horaRetiro || '—',
           observacion: reg?.observacion || '—',
           cargadoPor: reg?.cargadoPor || '—',
@@ -128,6 +138,20 @@ export function ReportesPage() {
           </p>
         </div>
 
+      {resumenBackend && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <strong>Resumen histórico del servidor</strong>
+          <span style={{ marginLeft: 12, color: 'var(--text-muted)' }}>
+            Presentes: {resumenBackend.presentes ?? resumenBackend.Presentes} ·
+            Ausentes injustificados: {resumenBackend.ausentesInjustificados ?? resumenBackend.AusentesInjustificados} ·
+            Justificados: {resumenBackend.ausentesJustificados ?? resumenBackend.AusentesJustificados} ·
+            Tardanzas: {resumenBackend.tardanzas ?? resumenBackend.Tardanzas} ·
+            Retiros: {resumenBackend.retiros ?? resumenBackend.Retiros} ·
+            Inconsistencias pendientes: {resumenBackend.inconsistenciasPendientes ?? resumenBackend.InconsistenciasPendientes}
+          </span>
+        </div>
+      )}
+
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <label htmlFor="anio-lectivo" style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-muted)' }}>
             Año lectivo:
@@ -136,8 +160,8 @@ export function ReportesPage() {
             id="anio-lectivo"
             className="select"
             style={{ width: 'auto' }}
-            value={anioLectivo}
-            onChange={(e) => setAnioLectivo(e.target.value)}
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
           >
             <option value="2026">2026</option>
             <option value="2025">2025</option>
@@ -350,7 +374,7 @@ export function ReportesPage() {
                     <td>
                       <StatusBadge estado={row.estado} />
                     </td>
-                    <td>{row.hora}</td>
+                    <td>{row.horaIngreso}</td>
                     <td>{row.horaRetiro}</td>
                     <td style={{ color: 'var(--text-muted)' }}>{row.observacion}</td>
                     <td style={{ fontSize: '0.82rem', color: 'var(--text-light)' }}>{row.cargadoPor}</td>
@@ -424,8 +448,7 @@ export function ReportesPage() {
                   {alumnoSeleccionado.apellido}, {alumnoSeleccionado.nombre}
                 </h2>
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginTop: 0 }}>
-                  DNI {alumnoSeleccionado.dni} · {alumnoSeleccionado.curso}° Año · Traslado:{' '}
-                  {alumnoSeleccionado.modalidadTraslado}
+                  DNI {alumnoSeleccionado.dni} · {alumnoSeleccionado.curso}° Año
                 </p>
 
                 <div className="table-wrap">
@@ -443,11 +466,11 @@ export function ReportesPage() {
                         <tr key={h.id}>
                           <td>
                             {h.fecha}
-                            {h.hora && (
+                            {h.horaIngreso || h.horaRetiro ? (
                               <div style={{ fontSize: '0.78rem', color: 'var(--text-light)' }}>
-                                Suceso: {h.hora}
+                                Suceso: {h.horaIngreso || h.horaRetiro}
                               </div>
-                            )}
+                            ) : null}
                           </td>
                           <td>
                             <StatusBadge estado={h.estado} />

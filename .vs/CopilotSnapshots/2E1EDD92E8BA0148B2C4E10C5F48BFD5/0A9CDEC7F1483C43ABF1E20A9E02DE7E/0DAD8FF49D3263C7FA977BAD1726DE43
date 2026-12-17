@@ -1,0 +1,132 @@
+﻿FASE 7 - CONFIGURACIÓN, CONTRATO Y PRUEBAS
+
+ALCANCE Y ESTADO
+La fase 7 del backend ofrece sincronización por lotes para entradas diarias y planillas de clase. Cada operación devuelve un resultado independiente; un elemento rechazado no debe ocultar el resultado de los demás. Los cambios offline se guardan localmente antes de llamar a la API; el despachador PWA y el Service Worker siguen siendo integración del frontend.
+
+Contrato disponible:
+- POST /api/asistencia/sync/entradas-diarias (Admin o Preceptor).
+- POST /api/asistencia/sync/planillas-clase (Admin o Docente).
+- Cada registro tiene SyncUUID nullable con índice único en su tabla.
+- Los cambios se comparan por UpdatedAtUtc/ModificadoEn. En empate con datos diferentes se informa conflicto.
+- Repetir el mismo operacionId con los mismos datos devuelve yaaplicado; reutilizarlo con otro contenido da conflicto.
+- La respuesta por elemento incluye operacionId, resultado, mensaje, registroId y serverModificadoEn.
+- Los estados se representan por sus nombres JSON; las planillas solo permiten Presente/Ausente y no modifican retiros.
+
+1. Requisitos y configuración local
+- Instalar .NET SDK 10, Docker Desktop, Node.js y npm.
+- Desde la raíz del repositorio, iniciar PostgreSQL:
+  docker compose -f .\backend\docker-compose.yml up -d postgres
+- Configurar User Secrets para el proyecto API. Reemplazar los valores entre <...>; no guardar contraseñas ni claves en el código o en archivos versionados:
+  dotnet user-secrets set "ConnectionStrings:Asistencia" "Host=localhost;Port=5432;Database=appdb;Username=postgres;Password=<contraseña-local>" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Jwt:Key" "<clave-aleatoria-de-al-menos-32-caracteres>" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Jwt:Issuer" "Asistencia" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Jwt:Audience" "AsistenciaPWA" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Jwt:HorasValidez" "12" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:AdminEmail" "<email-admin>" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:AdminPassword" "<contraseña-admin>" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:PreceptorEmail" "<email-preceptor>" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:PreceptorPassword" "<contraseña-preceptor>" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+- La contraseña del connection string debe coincidir con la configuración del PostgreSQL local. Los usuarios Seed se crean solo cuando la tabla de usuarios está vacía.
+- El frontend Vite usa http://localhost:5173 y la API escucha http://localhost:5213 en el perfil http. En desarrollo ese origen está permitido por CORS. Para otro origen, configurar Cors:AllowedOrigins.
+
+2. Aplicar migraciones y arrancar
+Desde la raíz del repositorio:
+  dotnet ef database update --project .\backend\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj --startup-project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+Si dotnet ef no está instalado, instalar la herramienta dotnet-ef de la versión compatible con .NET 10 y repetir el comando. También se puede aplicar desde Package Manager Console:
+  Update-Database -Project Asistencia_DataAccessLayer -StartupProject Asistencia_PresentationLayer
+Arrancar la API:
+  dotnet run --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+Abrir http://localhost:5213/swagger, iniciar sesión en /api/Auth/login y usar Authorize con el token Bearer.
+
+Para levantar React desde otra terminal:
+  cd .\frontend
+  npm ci
+  npm run dev
+El API_BASE del cliente apunta por defecto a http://localhost:5213. Para otro host/puerto, crear frontend/.env.local con VITE_API_URL=<URL-base-de-la-API> y reiniciar Vite. En producción, definir Cors:AllowedOrigins con el origen exacto HTTPS del frontend (por ejemplo, Cors__AllowedOrigins__0=https://<dominio-pwa>); no usar *.
+
+
+3. Contrato JSON para React/PWA
+Generar una sola vez un UUID por cambio y conservarlo al reintentar. updatedAtUtc debe venir como ISO-8601 con zona UTC (por ejemplo, new Date().toISOString()); fecha es YYYY-MM-DD y horaIngreso HH:mm:ss. El estado se envía por nombre, no por índice numérico.
+
+POST /api/asistencia/sync/entradas-diarias (rol Admin/Preceptor):
+[
+  {
+	"operacionId": "550e8400-e29b-41d4-a716-446655440000",
+	"alumnoId": 3,
+	"fecha": "2026-12-11",
+	"estado": "Tardanza",
+	"horaIngreso": "13:25:00",
+	"observacion": "Carga offline",
+	"updatedAtUtc": "2026-12-11T16:20:00Z"
+  }
+]
+
+POST /api/asistencia/sync/planillas-clase (rol Admin/Docente):
+[
+  {
+	"operacionId": "550e8400-e29b-41d4-a716-446655440001",
+	"alumnoId": 3,
+	"asignacionMateriaId": 1,
+	"fecha": "2026-12-11",
+	"estado": "Ausente",
+	"observacion": "No estaba en aula",
+	"updatedAtUtc": "2026-12-11T16:25:00Z"
+  }
+]
+
+La respuesta exitosa es un arreglo (sin envoltorio) con un elemento por operacionId, por ejemplo:
+[
+  {
+	"operacionId": "550e8400-e29b-41d4-a716-446655440000",
+	"resultado": "aplicado",
+	"mensaje": "Operación aplicada.",
+	"registroId": 12,
+	"serverModificadoEn": "2026-12-11T16:20:00Z"
+  }
+]
+Resultados posibles: aplicado, yaaplicado, ignoradoservidormasnuevo, rechazado y conflicto. aplicado/yaaplicado confirman persistencia; ignoradoservidormasnuevo requiere reconciliar la fila local con la versión del servidor; conflicto/rechazado se conservan para mostrar revisión. Un lote bien formado devuelve HTTP 200 aunque haya elementos rechazados, pues cada respuesta es independiente. Sin token: 401; rol incorrecto: 403; cuerpo que no sea una lista: 400.
+
+4. Pruebas de aceptación
+A. Alta e idempotencia
+- Con token Preceptor, enviar una entrada diaria válida nueva; debe responder aplicado.
+- Reenviar exactamente el mismo elemento y operacionId; debe responder yaaplicado.
+- Confirmar en PostgreSQL que existe una sola fila para alumnoId + fecha.
+- Reusar ese operacionId con otra fecha, estado o alumno; debe dar conflicto y no modificar datos.
+
+B. Lote independiente y validación
+- En un mismo lote enviar una entrada válida, otra con alumno inexistente, otra con Tardanza sin horaIngreso y otra sin fecha/updatedAtUtc.
+- Verificar que se devuelve un resultado para cada elemento, que la válida se guarda y que cada inválida queda rechazada sin cancelar las demás.
+- Probar [] (respuesta []), cuerpo null/objeto (HTTP 400) y un updatedAtUtc sin zona horaria (rechazado).
+
+C. Last-write-wins y empate
+- Sobre una fila existente, enviar otro operacionId con updatedAtUtc anterior a serverModificadoEn: resultado ignoradoservidormasnuevo y estado sin cambios.
+- Enviar un timestamp UTC posterior: resultado aplicado y cambio persistido.
+- Enviar datos distintos con el mismo timestamp de la fila: conflicto, sin sobreescritura silenciosa.
+
+D. Planilla de clase
+- Con un docente autorizado y alumno del curso, sincronizar Presente/Ausente: aplicado; repetir el mismo elemento: yaaplicado.
+- Probar un alumno de otro curso, una asignación ajena y estados Tardanza/Retirado: se rechazan.
+- Si existe retiro en la entrada diaria o el estado heredado AusenteJustificado, confirmar que la sincronización de aula no lo sobrescribe.
+
+E. Autorización y acceso desde React
+- Sin token, cada endpoint devuelve 401.
+- Docente al endpoint de entradas diarias y Preceptor al de planillas: 403.
+- Admin puede usar ambos; Docente solo planillas asignadas.
+- Ejecutar React en http://localhost:5173 y confirmar en DevTools que la petición POST recibe respuesta CORS y Authorization Bearer, sin errores de preflight.
+- Confirmar que el cliente JSON usa los nombres exactos de los estados; no codificar posiciones numéricas del enum.
+
+F. Migración
+- Revisar que la migración AgregarSyncUUIDAsistencias figura aplicada en __EFMigrationsHistory.
+- Confirmar que AsistenciasDiarias y AsistenciasClases tienen SyncUUID y sus índices únicos; los registros históricos pueden conservar SyncUUID nulo.
+
+5. Integración offline-first del frontend (siguiente paso)
+El cliente React ya tiene servicios API y primitivas IndexedDB; todavía falta conectar la cola al flujo visual y completar el ciclo PWA. Para mantener la operación recuperable:
+- Crear OperacionPendiente con operacionId, entidad, claveUnica, payload, updatedAtUtc, syncStatus, intentos y ultimoError.
+- Guardar cada cambio en IndexedDB antes de enviarlo y reflejarlo inmediatamente en la UI.
+- Agrupar operaciones por endpoint; llamar api.syncEntradasDiarias(token, operaciones) o api.syncPlanillasClase(token, operaciones).
+- Eliminar de la cola solo las operaciones con resultado aplicado o yaaplicado. Para ignoradoservidormasnuevo, actualizar el estado local con el servidor y resolver; para conflicto/rechazado, mantenerlo y mostrarlo al usuario.
+- Si hay error de red/servidor, conservar la cola y reintentar con espera incremental (5 s, 15 s, 30 s, 1 min); al iniciar la app y al recibir online, procesarla de nuevo.
+- Probar recarga y cierre del navegador en modo offline: los cambios y la cola deben persistir en IndexedDB.
+- El Service Worker cachea el shell (JS/CSS) y usa network-first para API; no reemplaza IndexedDB ni debe eliminar operaciones pendientes.
+
+No se requiere una tabla aparte de operaciones para este MVP. SyncUUID se persiste en el registro aplicado; el cliente sigue siendo responsable de conservar la cola hasta una confirmación reconocida.

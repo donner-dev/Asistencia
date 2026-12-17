@@ -1,0 +1,219 @@
+﻿FASE 7 - GUÍA SIMPLE PARA CONFIGURAR Y PROBAR
+
+OBJETIVO EN UNA FRASE
+La fase 7 permite que React guarde cambios cuando no hay internet y los envíe después sin crear duplicados.
+
+ANTES DE EMPEZAR: QUÉ HICE YO Y QUÉ TENÉS QUE HACER
+- Yo hice los dos endpoints de sincronización, la comparación por fecha, la idempotencia y las respuestas por elemento.
+- Yo agregué SyncUUID en la base de datos para reconocer una operación repetida.
+- Yo agregué validaciones para que el Docente no modifique entradas diarias ni retiros.
+- Vos tenés que levantar PostgreSQL, aplicar la migración, iniciar la API y ejecutar las pruebas de esta guía.
+- Más adelante, el frontend debe guardar primero cada cambio en IndexedDB y después llamar a estos endpoints.
+
+1. ENTENDER LAS TRES PIEZAS
+
+1.1 PostgreSQL
+PostgreSQL es la base de datos. Docker la ejecuta dentro de un contenedor para no instalarla manualmente en Windows.
+
+1.2 API .NET
+La API recibe las peticiones de React, valida permisos y guarda los datos en PostgreSQL.
+
+1.3 React/PWA
+React muestra las pantallas. Cuando está offline, guarda operaciones en IndexedDB. Cuando vuelve internet, las manda en lotes a la API.
+
+Por eso se inicia en este orden: Docker/PostgreSQL, migración, API y finalmente React.
+
+2. LEVANTAR POSTGRESQL CON DOCKER
+
+Abrí PowerShell en la carpeta raíz del repositorio:
+  cd C:\Users\Daniel\Desktop\backend\Asistencia
+
+Ejecutá:
+  docker compose -f .\backend\docker-compose.yml up -d postgres
+
+Qué hace este comando: descarga PostgreSQL si todavía no está descargado, crea un contenedor y deja el puerto 5432 disponible para la API.
+
+Comprobá que está funcionando:
+  docker ps
+
+Tenés que ver un contenedor llamado myapp-postgres con estado Up.
+
+Si querés ver el motivo de un error:
+  docker logs myapp-postgres
+
+Si Docker dice que el puerto 5432 ya está ocupado, ya existe otro PostgreSQL usando ese puerto. Detené el otro servicio o cambiá el puerto en docker-compose.yml y en el connection string.
+
+3. CONFIGURAR LA CONEXIÓN DE LA API
+
+La API no tiene que guardar contraseñas en el código. Usa User Secrets, que es un archivo local protegido para desarrollo.
+
+El docker-compose actual crea:
+- Base: appdb
+- Usuario: postgres
+- Contraseña: YourStrongPass@123
+- Puerto: 5432
+
+Configurá la conexión ejecutando:
+  dotnet user-secrets set "ConnectionStrings:Asistencia" "Host=localhost;Port=5432;Database=appdb;Username=postgres;Password=YourStrongPass@123" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Configurá también JWT, porque la API necesita firmar los tokens de login:
+  dotnet user-secrets set "Jwt:Key" "cambiar-por-una-clave-local-de-32-caracteres-o-mas" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Jwt:Issuer" "Asistencia" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Jwt:Audience" "AsistenciaPWA" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Jwt:HorasValidez" "12" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Configurá los usuarios iniciales. Se crean solo si la tabla Usuarios está vacía:
+  dotnet user-secrets set "Seed:AdminEmail" "admin@lapalmira.edu.ar" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:AdminPassword" "Admin123!" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:PreceptorEmail" "preceptor@lapalmira.edu.ar" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+  dotnet user-secrets set "Seed:PreceptorPassword" "Preceptor123!" --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Por qué se hace: sin connection string la API no sabe dónde guardar datos; sin JWT no puede autenticar; sin usuario Seed no podés entrar por Swagger.
+
+4. CREAR LAS TABLAS Y COLUMNAS NUEVAS
+
+Desde la raíz ejecutá:
+  dotnet ef database update --project .\backend\Asistencia_DataAccessLayer\Asistencia_DataAccessLayer.csproj --startup-project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Qué hace: aplica todas las migraciones pendientes. En fase 7 agrega SyncUUID a AsistenciasDiarias y AsistenciasClases, junto con índices únicos.
+
+Si aparece que dotnet ef no existe:
+  dotnet tool install --global dotnet-ef --version 10.0.15
+
+Cómo comprobarlo: en PostgreSQL deben existir las tablas y la migración AgregarSyncUUIDAsistencias debe figurar en __EFMigrationsHistory.
+
+5. INICIAR Y VER LA API
+
+Compilá primero:
+  dotnet build .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Iniciá la API con el puerto documentado:
+  dotnet run --launch-profile http --project .\backend\Asistencia.Api\Asistencia_PresentationLayer.csproj
+
+Abrí:
+  http://localhost:5213/swagger
+
+En Swagger:
+1. Ejecutá POST /api/Auth/login con el email y contraseña Seed.
+2. Copiá el campo token de la respuesta.
+3. Tocá Authorize y escribí: Bearer <token>.
+4. Desde ese momento Swagger enviará el token en las peticiones protegidas.
+
+6. QUÉ SIGNIFICA UN LOTE DE SINCRONIZACIÓN
+
+React no manda cada cambio como una operación aislada cuando recupera internet. Junta varios cambios y manda una lista.
+
+Cada elemento tiene:
+- operacionId: UUID creado una sola vez en el dispositivo.
+- alumnoId y fecha: identifican el registro diario.
+- asignacionMateriaId: identifica la clase.
+- estado: nombre exacto del enum del backend.
+- updatedAtUtc: momento del cambio en UTC.
+
+Ejemplo de entrada diaria:
+[
+  {
+    "operacionId": "550e8400-e29b-41d4-a716-446655440000",
+    "alumnoId": 3,
+    "fecha": "2026-12-11",
+    "estado": "Tardanza",
+    "horaIngreso": "13:25:00",
+    "observacion": "Carga offline",
+    "updatedAtUtc": "2026-12-11T16:20:00Z"
+  }
+]
+
+Endpoint:
+  POST /api/asistencia/sync/entradas-diarias
+
+Este endpoint es para Admin y Preceptor.
+
+Ejemplo de planilla:
+[
+  {
+    "operacionId": "550e8400-e29b-41d4-a716-446655440001",
+    "alumnoId": 3,
+    "asignacionMateriaId": 1,
+    "fecha": "2026-12-11",
+    "estado": "Ausente",
+    "observacion": "No estaba en aula",
+    "updatedAtUtc": "2026-12-11T16:25:00Z"
+  }
+]
+
+Endpoint:
+  POST /api/asistencia/sync/planillas-clase
+
+Este endpoint es para Admin y Docente.
+
+Importante: la planilla de aula solo admite Presente o Ausente. Retirado se registra con POST /api/asistencia/retiro y solo lo usa Admin/Preceptor.
+
+7. CÓMO DECIDE LA API QUÉ HACER
+
+Caso 1: no existe el registro
+La API lo inserta y responde aplicado.
+
+Caso 2: llega exactamente el mismo operacionId otra vez
+La API responde yaaplicado. React puede borrar esa operación de IndexedDB porque ya está guardada.
+
+Caso 3: llega otra operación con timestamp más viejo
+La API responde ignoradoservidormasnuevo. El servidor conserva su versión; React debe mostrar o resolver la diferencia, no sobrescribirla.
+
+Caso 4: llega otra operación con timestamp más nuevo
+La API actualiza el registro y responde aplicado.
+
+Caso 5: mismo timestamp pero datos diferentes
+La API responde conflicto. React debe conservar la operación y mostrar una alerta.
+
+Caso 6: datos inválidos o permisos incorrectos
+La API responde rechazado por elemento. Los demás elementos del lote continúan.
+
+8. PRUEBAS MANUALES, EN ESTE ORDEN
+
+Prueba 1 - alta nueva
+1. Login como Preceptor.
+2. POST /api/asistencia/sync/entradas-diarias.
+3. Usá el ejemplo de entrada diaria.
+4. Esperá resultado aplicado.
+5. Consultá la base: debe existir una sola fila para alumnoId + fecha.
+
+Prueba 2 - repetir sin duplicar
+1. Mandá exactamente el mismo JSON otra vez.
+2. Esperá yaaplicado.
+3. Confirmá que la base sigue teniendo una sola fila.
+
+Prueba 3 - lote mixto
+Mandá en una sola lista: una entrada correcta, un alumno inexistente y una Tardanza sin horaIngreso.
+Esperá una respuesta por cada elemento. El correcto debe aplicarse y los otros deben quedar rechazados.
+
+Prueba 4 - timestamp viejo
+Mandá otra operación para el mismo alumno y fecha, con updatedAtUtc anterior al serverModificadoEn.
+Esperá ignoradoservidormasnuevo y verificá que el estado no cambió.
+
+Prueba 5 - timestamp nuevo
+Mandá otra operación con updatedAtUtc posterior.
+Esperá aplicado y verificá el nuevo estado.
+
+Prueba 6 - planilla
+Login como Docente, mandá Presente o Ausente a su propia asignación y repetí el lote.
+Esperá aplicado y luego yaaplicado.
+
+Prueba 7 - permisos
+- Sin token: 401.
+- Docente a entradas diarias: 403.
+- Preceptor a planillas: 403.
+- Docente a una asignación ajena: rechazado.
+- Planilla con Retirado, Tardanza o ClaseSinDocente: rechazado.
+
+9. REGLA PARA REACT E INDEXEDDB
+
+Antes de intentar enviar una modificación:
+1. React actualiza la pantalla.
+2. React crea un UUID.
+3. React guarda la operación completa en IndexedDB.
+4. Si hay internet, manda un lote.
+5. Solo elimina la operación si la API devuelve aplicado o yaaplicado.
+6. Si devuelve conflicto, rechazado o ignoradoservidormasnuevo, la conserva con el mensaje para revisión.
+7. Si falla la red, aumenta intentos y la reintenta al recibir online o al abrir la aplicación.
+
+La API de fase 7 ya está preparada para este flujo. La guía de integración React explica cómo conectarlo.

@@ -1,0 +1,21 @@
+﻿services:
+  webapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: 8080
+      DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}"
+      Jwt__Key: "${JWT_KEY:?Set JWT_KEY in backend/.env}"
+      Jwt__Issuer: "${JWT_ISSUER:?Set JWT_ISSUER in backend/.env}"
+      Jwt__Audience: "${JWT_AUDIENCE:?Set JWT_AUDIENCE in backend/.env}"
+      Jwt__HorasValidez: "${JWT_HORAS_VALIDEZ:?Set JWT_HORAS_VALIDEZ in backend/.env}"
+      Seed__AdminEmail: "${SEED_ADMIN_EMAIL:?Set SEED_ADMIN_EMAIL in backend/.env}"
+      Seed__AdminPassword: "${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD in backend/.env}"
+      Seed__PreceptorEmail: "${SEED_PRECEPTOR_EMAIL:?Set SEED_PRECEPTOR_EMAIL in backend/.env}"
+      Seed__PreceptorPassword: "${SEED_PRECEPTOR_PASSWORD:?Set SEED_PRECEPTOR_PASSWORD in backend/.env}"
+      ConnectionStrings__Asistencia: "Host=host.docker.internal;Port=5432;Database=AsistenciaDb;Username=postgres"

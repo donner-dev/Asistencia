@@ -1,31 +1,51 @@
-import { GraduationCap, LogIn, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, LogIn } from 'lucide-react';
 import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
+
+function readFieldErrors(errors = {}) {
+  return Object.entries(errors).reduce((result, [field, messages]) => {
+    const key = field.toLowerCase();
+    if (['email', 'password'].includes(key)) {
+      result[key] = Array.isArray(messages) ? messages.join(' ') : String(messages);
+    }
+    return result;
+  }, {});
+}
 
 export function LoginPage() {
-  const { loginWithBackend, loginDemo } = useAuth();
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (!email.trim() || !password.trim()) {
-      setError('Por favor escribí tu correo y contraseña.');
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setErrors({});
+    setServerError('');
+    const validationErrors = {};
+    if (!email.trim()) validationErrors.email = 'El correo electrónico es obligatorio.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) validationErrors.email = 'Ingresá un correo electrónico válido.';
+    if (!password) validationErrors.password = 'La contraseña es obligatoria.';
+    else if (password.length < 8) validationErrors.password = 'La contraseña debe tener al menos 8 caracteres.';
+    if (Object.keys(validationErrors).length) {
+      setErrors(validationErrors);
       return;
     }
 
     setLoading(true);
     try {
-      await loginWithBackend(email.trim(), password);
-    } catch (err) {
-      setError(
-        err.message ||
-          `No se pudo conectar con el servidor (${api.baseUrl}). Podés usar el Modo Demostración abajo.`
-      );
+      await login(email.trim(), password);
+      const returnUrl = searchParams.get('returnUrl');
+      navigate(returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/', { replace: true });
+    } catch (error) {
+      setErrors(readFieldErrors(error.errors));
+      setServerError(error.message || 'No se pudo iniciar sesión. Intentá nuevamente.');
     } finally {
       setLoading(false);
     }
@@ -45,117 +65,57 @@ export function LoginPage() {
             </div>
           </div>
         </div>
-
         <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', marginTop: 0 }}>
-          Ingresá con tu correo y contraseña para registrar asistencias o ver reportes.
+          Ingresá con tu cuenta.
         </p>
-
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="field">
-            <label htmlFor="email">Correo electrónico</label>
+            <label htmlFor="login-email">Correo electrónico</label>
             <input
-              id="email"
+              id="login-email"
               type="email"
               className="input"
-              placeholder="tu.nombre@lapalmira.edu.ar"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? 'login-email-error' : undefined}
             />
+            {errors.email && <div id="login-email-error" style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{errors.email}</div>}
           </div>
-
           <div className="field">
-            <label htmlFor="password">Contraseña</label>
-            <input
-              id="password"
-              type="password"
-              className="input"
-              placeholder="Escribí tu contraseña"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
-
-          {error && (
-            <div
-              style={{
-                background: 'var(--danger-bg)',
-                color: 'var(--danger)',
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-sm)',
-                fontSize: '0.88rem',
-                fontWeight: 600,
-                marginBottom: 14,
-              }}
-            >
-              {error}
+            <label htmlFor="login-password">Contraseña</label>
+            <div className="password-input">
+              <input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                className="input"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'login-password-error' : undefined}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
-          )}
-
-          <button
-            type="submit"
-            className="btn btn-primary btn-lg"
-            style={{ width: '100%' }}
-            disabled={loading}
-          >
-            <LogIn size={18} />
-            {loading ? 'Ingresando...' : 'Ingresar'}
+            {errors.password && <div id="login-password-error" style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{errors.password}</div>}
+          </div>
+          {serverError && <div role="alert" style={{ background: 'var(--danger-bg)', color: 'var(--danger)', padding: '10px 12px', borderRadius: 'var(--radius-sm)', marginBottom: 14 }}>{serverError}</div>}
+          <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }} disabled={loading}>
+            <LogIn size={18} /> {loading ? 'Ingresando...' : 'Ingresar'}
           </button>
         </form>
-
-        <div
-          style={{
-            marginTop: 22,
-            paddingTop: 18,
-            borderTop: '1px solid var(--border)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: '0.84rem',
-              fontWeight: 700,
-              color: 'var(--text-muted)',
-            }}
-          >
-            <ShieldCheck size={16} color="var(--primary)" />
-            Probar sin servidor (Modo Demostración)
-          </div>
-          <p style={{ fontSize: '0.82rem', color: 'var(--text-light)', margin: '4px 0 10px' }}>
-            Elegí un perfil para recorrer todas las pantallas con datos de ejemplo:
-          </p>
-          <div className="demo-grid">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Preceptor')}
-            >
-              Preceptor
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Docente')}
-            >
-              Docente
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Admin')}
-            >
-              Dirección (Admin)
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => loginDemo('Suplente')}
-            >
-              Suplente
-            </button>
-          </div>
-        </div>
+        <Link to="/register" className="btn btn-secondary" style={{ width: '100%', marginTop: 12, textAlign: 'center', textDecoration: 'none' }}>
+          Crear una cuenta
+        </Link>
       </div>
     </div>
   );

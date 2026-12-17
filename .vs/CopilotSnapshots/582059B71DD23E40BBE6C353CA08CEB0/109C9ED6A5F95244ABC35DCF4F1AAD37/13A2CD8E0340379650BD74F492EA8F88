@@ -1,0 +1,23 @@
+﻿services:
+  webapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: 8080
+      ConnectionStrings__Asistencia: "Host=host.docker.internal;Port=5432;Database=AsistenciaDb;Username=postgres;Password=${DB_PASSWORD:?Set DB_PASSWORD in backend/.env}"
+
+  # Ejemplo opcional: el servicio webapi usa el PostgreSQL local, no crea appdb.
+  # webapi:
+  #   build: .
+  #   ports:
+  #     - "5000:8080"
+  #   depends_on:
+  #     - postgres
+  #   environment:
+  #     - ConnectionStrings__DefaultConnection=Host=postgres;Database=appdb;Username=postgres;Password=YourStrongPass@123
+
