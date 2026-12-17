@@ -205,6 +205,8 @@ HACER: añadir estado isSubmitting por formulario, deshabilitar doble envío, mo
 
 
 S5: Formularios con estado de envío (req 7)
+
+según req.txt y requisitos.txt (usando copilot-instructions.md)
 TAREA (todo en frontend/):
 1. Crear src/hooks/useSubmit.ts: devuelve { isSubmitting, error, success, run(fn) }. Si isSubmitting, run no hace nada (bloquea doble envío). Captura el error del API (mensaje + errors{} por campo si vienen) y marca success.
 2. Crear src/components/FormMessage.tsx: error con role="alert", éxito con role="status".
@@ -214,7 +216,8 @@ PERMITIDOS: frontend/src/pages/AdminPage.jsx, frontend/src/pages/PreceptorPage.j
 PROHIBIDO: en PreceptorPage, el marcado masivo y todo lo que no sea el form de retiro. DocentePage (asistencia de aula), backend/, api.js, contexts.
 ____________________________________________________________________________________
 
-S6: Migración TS liviana (req 1, solo si te quedan créditos)
+S6: Migración TS liviana
+según req.txt y requisitos.txt (usando copilot-instructions.md)
 TAREA: migrar a TypeScript SOLO estos 3 archivos: frontend/src/services/api.js -> api.ts, frontend/src/context/AppDataContext.jsx -> .tsx, frontend/src/context/AuthContext.jsx -> .tsx. Crear src/types.ts con tipos mínimos (Alumno, Docente, Usuario, Clase, Asistencia) según lo que ya usa el código. strict sigue en false; usá any donde dude. Solo tipos, no cambies comportamiento. Actualizar imports (grep por nombre).
 PERMITIDOS: los 3 archivos, frontend/src/types.ts (nuevo), y los archivos que los importan (solo la línea del import).
 PROHIBIDO: páginas .jsx (excepto imports), backend/, CSS, offlineDb.js.

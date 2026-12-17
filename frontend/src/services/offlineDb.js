@@ -28,7 +28,9 @@ export async function addPendingSync(operation) {
     const request = store.getAll();
     request.onsuccess = () => {
       const superseded = request.result.filter((item) =>
-        item.entidad === operation.entidad && item.claveUnica === operation.claveUnica
+        item.ownerId === operation.ownerId
+        && item.entidad === operation.entidad
+        && item.claveUnica === operation.claveUnica
       );
       superseded.forEach((item) => store.delete(item.operacionId));
       store.put({
@@ -79,21 +81,26 @@ export async function removePendingSync(operacionId) {
   });
 }
 
-export async function saveCache(value) {
+function cacheKey(usuarioId) {
+  if (!usuarioId) throw new Error('No se puede acceder a la caché sin una cuenta identificada.');
+  return `app-data-${usuarioId}`;
+}
+
+export async function saveCache(value, usuarioId) {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_CACHE, 'readwrite');
-    tx.objectStore(STORE_CACHE).put({ key: 'app-data', value, savedAt: new Date().toISOString() });
+    tx.objectStore(STORE_CACHE).put({ key: cacheKey(usuarioId), value, savedAt: new Date().toISOString() });
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
 }
 
-export async function loadCache() {
+export async function loadCache(usuarioId) {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_CACHE, 'readonly');
-    const request = tx.objectStore(STORE_CACHE).get('app-data');
+    const request = tx.objectStore(STORE_CACHE).get(cacheKey(usuarioId));
     request.onsuccess = () => resolve(request.result?.value || null);
     request.onerror = () => reject(request.error);
   });

@@ -23,6 +23,8 @@ export function PreceptorPage() {
     asistenciasDiarias,
     cargarEntradasCurso,
     inconsistencias,
+    fechaAsistenciaSeleccionada: fecha,
+    setFechaAsistenciaSeleccionada: setFecha,
     registrarEntrada,
     registrarRetiro,
     marcarCursoPresente,
@@ -33,7 +35,6 @@ export function PreceptorPage() {
   const hoy = getTodayStr();
   const [tab, setTab] = useState('cursos');
   const [cursoActivo, setCursoActivo] = useState(null);
-  const [fecha, setFecha] = useState(hoy);
   const [obsRetroactiva, setObsRetroactiva] = useState('');
   const [busqueda, setBusqueda] = useState('');
 
@@ -45,6 +46,7 @@ export function PreceptorPage() {
   // Modal para resolver inconsistencia
   const [incModal, setIncModal] = useState(null);
   const [incObs, setIncObs] = useState('');
+  const [resolviendoInc, setResolviendoInc] = useState(false);
 
   const esRetroactiva = fecha < hoy;
 
@@ -56,23 +58,20 @@ export function PreceptorPage() {
   }, [cursoActivo, fecha, cargarEntradasCurso, showToast]);
 
   useEffect(() => {
-    if (!cursoActivo) {
-      CURSOS.forEach((curso) => {
-        cargarEntradasCurso(curso.id, fecha).catch((error) => {
-          showToast(`No se pudo cargar el curso ${curso.id}: ${error.message}`, 'warn');
-        });
+    if (cursoActivo) return;
+    let active = true;
+    Promise.allSettled(CURSOS.map((curso) => cargarEntradasCurso(curso.id, fecha)))
+      .then((results) => {
+        if (!active) return;
+        const errors = [...new Set(results
+          .filter((result) => result.status === 'rejected')
+          .map((result) => result.reason.message))];
+        if (errors.length) {
+          showToast(`No se pudo cargar la asistencia de algunos cursos: ${errors.join('; ')}`, 'warn');
+        }
       });
-    }
+    return () => { active = false; };
   }, [fecha, cursoActivo, cargarEntradasCurso, showToast]);
-
-  useEffect(() => {
-    const openInconsistencies = () => {
-      setTab('inconsistencias');
-      setCursoActivo(null);
-    };
-    window.addEventListener('open-inconsistencies', openInconsistencies);
-    return () => window.removeEventListener('open-inconsistencies', openInconsistencies);
-  }, []);
 
   const alumnosPorCurso = useMemo(() => {
     const map = {};
@@ -93,9 +92,11 @@ export function PreceptorPage() {
       showToast('Para una carga retroactiva, escribí el motivo antes de marcar presentes.', 'warn');
       return;
     }
-    const res = await marcarCursoPresente(cursoActivo, fecha, obsRetroactiva);
-    if (!res.ok) {
-      showToast(res.error, 'warn');
+    try {
+      const res = await marcarCursoPresente(cursoActivo, fecha, obsRetroactiva);
+      if (!res.ok) showToast(res.error, 'warn');
+    } catch (error) {
+      showToast(`No se pudo marcar presentes: ${error.message}`, 'warn');
     }
   };
 
@@ -119,6 +120,19 @@ export function PreceptorPage() {
       showToast(res.error, 'warn');
     } else if (res.estadoFinal === 'TardanzaJustificada') {
       showToast(`🚌 ${alumno.nombre} ${alumno.apellido}: Tardanza Justificada (Combi).`);
+    }
+  };
+
+  const handleResolverInconsistencia = async (estado, observacion) => {
+    if (!incModal || resolviendoInc) return;
+    setResolviendoInc(true);
+    try {
+      const result = await resolverInconsistencia(incModal, estado, observacion);
+      if (result?.ok) setIncModal(null);
+    } catch (error) {
+      showToast(`No se pudo resolver la inconsistencia: ${error.message}`, 'warn');
+    } finally {
+      setResolviendoInc(false);
     }
   };
 
@@ -246,7 +260,7 @@ export function PreceptorPage() {
           </h2>
           {inconsistencias.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>
-              No hay inconsistencias ni conflictos pendientes.
+              No hay inconsistencias pendientes.
             </p>
           ) : (
             <div className="table-wrap">
@@ -527,51 +541,36 @@ export function PreceptorPage() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => setIncModal(null)}
+                disabled={resolviendoInc}
+                onClick={() => handleResolverInconsistencia('Ausente', incObs || 'Confirmado ausente por preceptoría')}
               >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  resolverInconsistencia(
-                    incModal,
-                    'Ausente',
-                    incObs || 'Confirmado ausente por preceptoría'
-                  );
-                  setIncModal(null);
-                }}
-              >
-                Registrar Ausente
+                Marcar Ausente
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => {
-                  resolverInconsistencia(
-                    incModal,
-                    'AusenteJustificado',
-                    incObs || 'Justificado por preceptoría'
-                  );
-                  setIncModal(null);
-                }}
+                disabled={resolviendoInc}
+                onClick={() => handleResolverInconsistencia('AusenteJustificado', incObs || 'Justificado por preceptoría')}
               >
                 Justificar ausencia
               </button>
+              {user.rol === 'Preceptor' && (
+                <button
+                  type="button"
+                  className="btn btn-warn"
+                  disabled={resolviendoInc}
+                  onClick={() => handleResolverInconsistencia('Retirado', incObs || 'Retiro confirmado')}
+                >
+                  Retiro
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-warn"
-                onClick={() => {
-                  resolverInconsistencia(
-                    incModal,
-                    'Retirado',
-                    incObs || 'Retiro confirmado'
-                  );
-                  setIncModal(null);
-                }}
+                className="btn btn-secondary"
+                disabled={resolviendoInc}
+                onClick={() => setIncModal(null)}
               >
-                Marcar Retirado
+                Cancelar
               </button>
             </div>
           </div>

@@ -453,7 +453,10 @@ export function AdminPage() {
               {asignaciones.filter((a) => (!filtroCurso || a.curso === Number(filtroCurso)) && (!filtroMateriaAsignacion || a.materiaId === Number(filtroMateriaAsignacion))).map((asig) => {
                 const doc = docentes.find((d) => d.id === asig.docenteId);
                 const mat = materias.find((m) => m.id === asig.materiaId);
-                return <tr key={asig.id}><td>{asig.curso}° Año</td><td>{mat?.nombre || asig.materiaNombre || '—'}</td><td>{doc ? `${doc.apellido}, ${doc.nombre}` : asig.docenteNombre || '—'}</td></tr>;
+                const docenteNombreCompleto = doc
+                  ? `${doc.nombre} ${doc.apellido}`
+                  : [asig.docenteNombre, asig.docenteApellido].filter(Boolean).join(' ') || '—';
+                return <tr key={asig.id}><td>{asig.curso}° Año</td><td>{mat?.nombre || asig.materiaNombre || '—'}</td><td>{docenteNombreCompleto}</td></tr>;
               })}
             </tbody></table>
           </div>

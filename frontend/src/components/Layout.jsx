@@ -29,6 +29,7 @@ export function Layout() {
     toast,
     conflictos,
     descartarConflicto,
+    descartarConflictos,
   } = useAppData();
   const [now, setNow] = useState(() => new Date());
   const [conflictModal, setConflictModal] = useState(false);
@@ -80,14 +81,30 @@ export function Layout() {
   }
 
   const handleSync = async () => {
-    const result = await syncPending();
-    if (result.skipped && !result.failed) return;
-    if (result.failed || result.errors.length) {
-      showToast(`No se pudieron sincronizar ${result.failed} cambio(s): ${result.errors[0]}`, 'warn');
-    } else if (result.synced) {
-      showToast(`Se sincronizaron ${result.synced} cambio(s).`);
-    } else {
-      showToast('No hay cambios pendientes para sincronizar.');
+    try {
+      const result = await syncPending();
+      if (result.skipped && !result.failed) return;
+      if (result.failed || result.errors.length) {
+        showToast(`No se pudieron sincronizar ${result.failed} cambio(s): ${result.errors[0]}`, 'warn');
+      } else if (result.synced) {
+        showToast(`Se sincronizaron ${result.synced} cambio(s).`);
+      } else if (result.deferred) {
+        showToast(`${result.deferred} cambio(s) esperan el próximo reintento automático.`);
+      } else {
+        showToast('No hay cambios pendientes para sincronizar.');
+      }
+    } catch (error) {
+      showToast(`No se pudo completar la sincronización: ${error.message}`, 'warn');
+    }
+  };
+
+  const handleDiscardAllConflicts = async () => {
+    if (!window.confirm('Se eliminarán de este dispositivo los conflictos no sincronizados de tu cuenta. ¿Continuar?')) return;
+    try {
+      const discarded = await descartarConflictos();
+      showToast(`${discarded} conflicto(s) descartado(s).`);
+    } catch (error) {
+      showToast(`No se pudieron limpiar los conflictos: ${error.message}`, 'warn');
     }
   };
 
@@ -184,6 +201,7 @@ export function Layout() {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Conflictos de sincronización">
           <div className="modal-card conflict-modal-card">
             <h3 style={{ marginTop: 0 }}>Conflictos de sincronización</h3>
+            {conflictos.length === 0 && <p>No quedan conflictos pendientes.</p>}
             {conflictos.map((conflicto) => (
               <div className="conflict-item" key={conflicto.operacionId}>
                 <strong>{conflicto.entidad}</strong>
@@ -198,11 +216,20 @@ export function Layout() {
                   key={`descartar-${conflicto.operacionId}`}
                   type="button"
                   className="btn btn-danger btn-sm"
-                  onClick={async () => await descartarConflicto(conflicto.operacionId)}
+                  onClick={() => descartarConflicto(conflicto.operacionId).catch((error) => showToast(`No se pudo descartar el conflicto: ${error.message}`, 'warn'))}
                 >
                   Descartar {conflicto.entidad}
                 </button>
               ))}
+              {conflictos.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={handleDiscardAllConflicts}
+                >
+                  Descartar todos los conflictos
+                </button>
+              )}
               <button type="button" className="btn btn-secondary" onClick={() => setConflictModal(false)}>Cerrar</button>
             </div>
           </div>

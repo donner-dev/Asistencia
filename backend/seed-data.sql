@@ -6,7 +6,7 @@ BEGIN;
 -- ============================================================
 
 -- ============================================================
--- 1. MATERIAS (25)
+-- 1. MATERIAS (24)
 -- ============================================================
 INSERT INTO public."Materias" ("Nombre", "Activo") VALUES
 ('Lengua y Literatura', true),
@@ -36,7 +36,7 @@ INSERT INTO public."Materias" ("Nombre", "Activo") VALUES
 ON CONFLICT ("Nombre") DO NOTHING;
 
 -- ============================================================
--- 2. USUARIOS + DOCENTES (30 docentes con sus usuarios)
+-- 2. USUARIOS + DOCENTES (30 usuarios; 21 perfiles docentes)
 --    Copia el hash del admin para que todos puedan loguearse
 -- ============================================================
 WITH datos(nombre, apellido, email, rol) AS (
@@ -76,20 +76,21 @@ nu AS (
   INSERT INTO public."Usuarios" ("Email","PasswordHash","Activo","Rol","Apellido","Nombre")
   SELECT d.email,
          (SELECT "PasswordHash"
- FROM public."Usuarios"
- WHERE "Rol" = 0
- ORDER BY "Id"
- LIMIT 1),
+          FROM public."Usuarios"
+          WHERE "Rol" = 0
+          ORDER BY "Id"
+          LIMIT 1),
          true, d.rol, d.apellido, d.nombre
   FROM datos d
   WHERE NOT EXISTS (SELECT 1 FROM public."Usuarios" u WHERE u."Email" = d.email)
   RETURNING "Id","Email"
 )
 INSERT INTO public."Docentes" ("Nombre","Apellido","UsuarioId")
-SELECT d.nombre, d.apellido, nu."Id"
+SELECT d.nombre, d.apellido, COALESCE(nu."Id", u."Id")
 FROM datos d
-JOIN nu ON nu."Email" = d.email
-WHERE d.rol = 2
+LEFT JOIN nu ON nu."Email" = d.email
+LEFT JOIN public."Usuarios" u ON u."Email" = d.email
+WHERE d.rol = 2 AND COALESCE(nu."Id", u."Id") IS NOT NULL
 ON CONFLICT ("UsuarioId") DO NOTHING;
 
 -- ============================================================
@@ -280,8 +281,8 @@ ON CONFLICT ("AlumnoId","Fecha") DO NOTHING;
 -- ============================================================
 -- FIN - Resumen
 -- ============================================================
--- 25 materias
--- 30 usuarios + 30 docentes
+-- 24 materias del seed
+-- 30 usuarios, de los cuales 21 tienen perfil docente
 -- 98 alumnos
 -- 59 asignaciones
 -- 34 asistencias de hoy

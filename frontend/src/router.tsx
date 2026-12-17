@@ -1,6 +1,7 @@
 import { Navigate, Outlet, createBrowserRouter, useNavigate } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { RoleAccess } from './components/RoleAccess';
 import { useAuth } from './context/AuthContext';
 import { AdminPage } from './pages/AdminPage';
 import { AlumnoDetallePage } from './pages/AlumnoDetallePage';
@@ -29,10 +30,11 @@ function RegisterRoute() {
 }
 
 function AlumnosAccess() {
-  const { user } = useAuth();
-  return user?.rol === 'Admin' || user?.rol === 'Preceptor'
-    ? <Outlet />
-    : <Navigate to="/" replace />;
+  return (
+    <RoleAccess roles={['Admin', 'Preceptor']}>
+      <Outlet />
+    </RoleAccess>
+  );
 }
 
 export const router = createBrowserRouter([
@@ -46,10 +48,10 @@ export const router = createBrowserRouter([
         element: <Layout />,
         children: [
           { index: true, element: <HomeRedirect /> },
-          { path: 'admin', element: <AdminPage /> },
-          { path: 'docente', element: <DocentePage /> },
-          { path: 'preceptor', element: <PreceptorPage /> },
-          { path: 'reportes', element: <ReportesPage /> },
+          { path: 'admin', element: <RoleAccess roles={['Admin']}><AdminPage /></RoleAccess> },
+          { path: 'docente', element: <RoleAccess roles={['Docente', 'Suplente']}><DocentePage /></RoleAccess> },
+          { path: 'preceptor', element: <RoleAccess roles={['Admin', 'Preceptor']}><PreceptorPage /></RoleAccess> },
+          { path: 'reportes', element: <RoleAccess roles={['Admin', 'Preceptor']}><ReportesPage /></RoleAccess> },
           {
             path: 'alumnos',
             element: <AlumnosAccess />,

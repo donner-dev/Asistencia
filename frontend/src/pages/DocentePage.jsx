@@ -1,5 +1,5 @@
-import { ArrowLeft, BookOpen, CheckCircle2, UserX } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowLeft, BookOpen, Calendar, CheckCircle2, UserX } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { HelpBanner } from '../components/HelpBanner';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -14,21 +14,19 @@ export function DocentePage() {
     asignaciones,
     asistenciasDiarias,
     asistenciasClase,
+    cargarEntradasCurso,
+    cargarPlanillaClase,
     registrarAsistenciaAula,
     showToast,
   } = useAppData();
 
   const hoy = getTodayStr();
+  const [fecha, setFecha] = useState(hoy);
+  const [obsRetroactiva, setObsRetroactiva] = useState('');
+  const esRetroactiva = fecha < hoy;
   const [asignacionActiva, setAsignacionActiva] = useState(null);
 
-  // Docente ve sus clases asignadas; Admin y Suplente ven todas
-  const misAsignaciones = useMemo(() => {
-    if (user.rol === 'Admin' || user.rol === 'Suplente') return asignaciones;
-    if (user.docenteId) {
-      return asignaciones.filter((a) => a.docenteId === user.docenteId);
-    }
-    return asignaciones;
-  }, [asignaciones, user]);
+  const misAsignaciones = useMemo(() => asignaciones, [asignaciones]);
 
   const getMateriaNombre = (materiaId) =>
     materias.find((m) => m.id === materiaId)?.nombre || 'Materia';
@@ -41,17 +39,29 @@ export function DocentePage() {
     return alumnos.filter((a) => a.activo && a.curso === asignacionActiva.curso);
   }, [asignacionActiva, alumnos]);
 
+  useEffect(() => {
+    if (!asignacionActiva) return;
+    let active = true;
+    Promise.all([
+      cargarEntradasCurso(asignacionActiva.curso, fecha),
+      cargarPlanillaClase(asignacionActiva.asignacionMateriaId || asignacionActiva.id, fecha),
+    ]).catch((error) => {
+      if (active) showToast(`No se pudo cargar la asistencia de aula: ${error.message}`, 'warn');
+    });
+    return () => { active = false; };
+  }, [asignacionActiva, fecha, cargarEntradasCurso, cargarPlanillaClase, showToast]);
+
   const getEstadoEnAula = (alumnoId) => {
     const regClase = asistenciasClase.find(
       (c) =>
         c.alumnoId === alumnoId &&
         c.asignacionMateriaId === (asignacionActiva.asignacionMateriaId || asignacionActiva.id) &&
-        c.fecha === hoy
+        c.fecha === fecha
     );
     if (regClase) return { estado: regClase.estado, origen: 'aula' };
 
     const regEntrada = asistenciasDiarias.find(
-      (d) => d.alumnoId === alumnoId && d.fecha === hoy
+      (d) => d.alumnoId === alumnoId && d.fecha === fecha
     );
     if (regEntrada) return { estado: regEntrada.estado, origen: 'entrada' };
 
@@ -62,8 +72,9 @@ export function DocentePage() {
     const res = await registrarAsistenciaAula({
       alumnoId: alumno.alumnoId,
       asignacionMateriaId: asignacionActiva.asignacionMateriaId || asignacionActiva.id,
-      fecha: hoy,
+      fecha,
       estado,
+      observacion: obsRetroactiva,
     });
 
     if (!res.ok) {
@@ -72,7 +83,7 @@ export function DocentePage() {
     }
 
     const entrada = asistenciasDiarias.find(
-      (d) => d.alumnoId === alumno.alumnoId && d.fecha === hoy
+      (d) => d.alumnoId === alumno.alumnoId && d.fecha === fecha
     );
     if (
       estado === 'Ausente' &&
@@ -99,12 +110,37 @@ export function DocentePage() {
             Los alumnos que entraron al colegio ya vienen marcados como Presentes. Solo ajustá excepciones.
           </p>
         </div>
-        <div className="badge badge-Presente" style={{ fontSize: '0.88rem', padding: '8px 14px' }}>
-          Hoy: {hoy}
-        </div>
+        <label htmlFor="fecha-docente" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontWeight: 700 }}>
+          <Calendar size={16} /> Fecha:
+          <input
+            id="fecha-docente"
+            type="date"
+            className="input"
+            style={{ width: 'auto' }}
+            max={hoy}
+            value={fecha}
+            onChange={(event) => setFecha(event.target.value)}
+          />
+        </label>
       </div>
 
       <HelpBanner text="Elegí tu materia y curso. Si un alumno figura como Presente en la entrada pero no está en el aula, marcalo como Ausente y Preceptoría recibirá una alerta automática." />
+
+      {esRetroactiva && (
+        <div className="card" style={{ marginBottom: 18, borderColor: '#f59e0b', background: '#fffbeb' }}>
+          <label htmlFor="observacion-retroactiva-aula" style={{ display: 'block', marginBottom: 8, fontWeight: 700, color: '#92400e' }}>
+            Carga retroactiva: observación (opcional)
+          </label>
+          <input
+            id="observacion-retroactiva-aula"
+            type="text"
+            className="input"
+            placeholder="Motivo o referencia de la planilla original"
+            value={obsRetroactiva}
+            onChange={(event) => setObsRetroactiva(event.target.value)}
+          />
+        </div>
+      )}
 
       {!asignacionActiva ? (
         <div className="grid-3">

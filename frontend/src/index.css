@@ -372,6 +372,49 @@ button {
   padding: 20px;
 }
 
+.alumnos-card {
+  max-width: 860px;
+}
+
+.alumnos-search-field {
+  max-width: 420px;
+}
+
+.alumnos-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.alumnos-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.alumnos-list a:hover {
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.alumnos-list a span,
+.alumnos-empty {
+  color: var(--text-muted);
+}
+
+.alumnos-empty {
+  margin: 0;
+}
+
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

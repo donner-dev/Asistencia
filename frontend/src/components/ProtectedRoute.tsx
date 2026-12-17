@@ -14,7 +14,7 @@ export function ProtectedRoute() {
   }
 
   return (
-    <AppDataProvider>
+    <AppDataProvider key={user.usuarioId}>
       <Outlet />
     </AppDataProvider>
   );
