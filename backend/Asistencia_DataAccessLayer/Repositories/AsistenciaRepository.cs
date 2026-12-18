@@ -28,6 +28,9 @@ namespace Asistencia_DataAccessLayer.Repositories
                                   && a.Fecha == fecha);
         }
 
+        public AsistenciaClase? ObtenerClasePorId(int asistenciaClaseId) =>
+            _context.AsistenciasClases.FirstOrDefault(a => a.Id == asistenciaClaseId);
+
         public AsistenciaDiaria? ObtenerEntradaPorSyncUUID(Guid syncUUID)
         {
             return _context.AsistenciasDiarias.FirstOrDefault(a => a.SyncUUID == syncUUID);
@@ -66,6 +69,11 @@ namespace Asistencia_DataAccessLayer.Repositories
                 .ToList();
         }
 
+        public List<InconsistenciaAtendida> ObtenerInconsistenciasAtendidas(IEnumerable<int> asistenciaClaseIds) =>
+            _context.InconsistenciasAtendidas
+                .Where(a => asistenciaClaseIds.Contains(a.AsistenciaClaseId))
+                .ToList();
+
         public List<Alumno> ObtenerAlumnosActivosPorCurso(AnioCurso curso)
         {
             return _context.Alumnos
@@ -81,6 +89,11 @@ namespace Asistencia_DataAccessLayer.Repositories
         public void RegistrarClase(AsistenciaClase asistencia)
         {
             _context.AsistenciasClases.Add(asistencia);
+        }
+
+        public void RegistrarInconsistenciaAtendida(InconsistenciaAtendida inconsistencia)
+        {
+            _context.InconsistenciasAtendidas.Add(inconsistencia);
         }
 
         public void Descartar(RegistroAsistencia asistencia)

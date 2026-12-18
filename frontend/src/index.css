@@ -36,26 +36,83 @@
 
     --ok: #518015;
     --ok-bg: #dcfce7;
+    --ok-border: #bbf7d0;
     --warn: #b45309;
     --warn-bg: #fef3c7;
+    --warn-border: #fde68a;
     --danger: #b91c1c;
     --danger-bg: #fee2e2;
+    --danger-border: #fecaca;
+    --danger-surface: #fff7f7;
     --info: #1d4ed8;
     --info-bg: #dbeafe;
     --purple: #6d28d9;
     --purple-bg: #ede9fe;
-    --radius: 14px;
-    --radius-sm: 9px;
-    --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
-    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+    --neutral-bg: #e2e8f0;
+    --neutral-text: #334155;
+    --pending-bg: #f1f5f9;
+    --pending-text: #475569;
+    --footer-bg: #e8eeec;
+    --footer-text: #475569;
+    --toast-bg: #0f172a;
+    --radius: 5px;
+    --radius-sm: 5px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 2px 6px rgba(15, 23, 42, 0.06);
 }
 
+:root.dark {
+    color-scheme: dark;
+    --bg: var(--dark);
+    --surface: #352a20;
+    --surface-alt: #403328;
+    --border: #5b4b3d;
+    --text: #f4ede6;
+    --text-muted: #d1c4b8;
+    --text-light: #baaa9a;
+    --primary-soft: #3c514d;
+    --primary-text: #a7e3d4;
+    --ok: #86efac;
+    --ok-bg: #173c2a;
+    --ok-border: #2d6542;
+    --warn: #fcd34d;
+    --warn-bg: #493516;
+    --warn-border: #725323;
+    --danger: #fca5a5;
+    --danger-bg: #4a2323;
+    --danger-border: #713b3b;
+    --danger-surface: #3d2522;
+    --info: #93c5fd;
+    --info-bg: #1e3a5f;
+    --purple: #c4b5fd;
+    --purple-bg: #3f2d5c;
+    --neutral-bg: #3a322a;
+    --neutral-text: #e7ddd3;
+    --pending-bg: #473b30;
+    --pending-text: #d5c9bc;
+    --footer-bg: #211a15;
+    --footer-text: #c4b5a5;
+    --toast-bg: #17120e;
+}
+
+@theme {
+    --color-primary: var(--primary);
+    --color-surface: var(--surface);
+    --color-background: var(--bg);
+    --color-border: var(--border);
+    --color-text: var(--text);
+    --font-display: Georgia, Cambria, "Times New Roman", serif;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer components {
 .conflict-list {
   margin-bottom: 20px;
   padding: 14px;
-  border: 1px solid #fecaca;
+  border: 1px solid var(--danger-border);
   border-radius: var(--radius-sm);
-  background: #fff7f7;
+  background: var(--danger-surface);
 }
 
 .sidebar-status-group {
@@ -82,6 +139,14 @@
 .sidebar-conflict:hover {
   background: var(--danger-bg);
   border-radius: var(--radius-sm);
+}
+
+.sidebar-status-group .conn-pill,
+.sidebar-status-group .sidebar-action {
+  min-height: 36px;
+  width: 100%;
+  justify-content: center;
+  text-align: center;
 }
 
 .section-heading {

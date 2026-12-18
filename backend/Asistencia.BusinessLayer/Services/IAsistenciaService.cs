@@ -27,6 +27,16 @@ public interface IAsistenciaService
         GuardarPlanillaClaseDto dto,
         int usuarioId);
 
+    ResultadoServicio<string> ResolverInconsistencia(
+        int asistenciaClaseId,
+        ResolverInconsistenciaDto dto,
+        int usuarioId);
+
+    ResultadoServicio<string> EliminarInconsistencia(
+        int asistenciaClaseId,
+        EliminarInconsistenciaDto dto,
+        int usuarioId);
+
     ResultadoServicio<List<EntradaAlumnoDto>> ObtenerEntradasCurso(
         AnioCurso curso,
         DateOnly fecha,

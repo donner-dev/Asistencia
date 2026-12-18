@@ -1,0 +1,6 @@
+﻿namespace Asistencia_BusinessLayer.DTOs;
+
+public sealed class EliminarInconsistenciaDto
+{
+    public string Tipo { get; set; } = string.Empty;
+}

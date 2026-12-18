@@ -65,6 +65,26 @@ public class AsistenciaController : ApiControllerBase
         return Responder(resultado);
     }
 
+    [Authorize(Roles = "Preceptor")]
+    [HttpPost("inconsistencias/{asistenciaClaseId:int}/resolver")]
+    public IActionResult ResolverInconsistencia(int asistenciaClaseId, [FromBody] ResolverInconsistenciaDto dto)
+    {
+        ResultadoServicio<string> resultado =
+            _asistenciaService.ResolverInconsistencia(asistenciaClaseId, dto, ObtenerUsuarioId());
+
+        return Responder(resultado);
+    }
+
+    [Authorize(Roles = "Preceptor")]
+    [HttpPost("inconsistencias/{asistenciaClaseId:int}/eliminar")]
+    public IActionResult EliminarInconsistencia(int asistenciaClaseId, [FromBody] EliminarInconsistenciaDto dto)
+    {
+        ResultadoServicio<string> resultado =
+            _asistenciaService.EliminarInconsistencia(asistenciaClaseId, dto, ObtenerUsuarioId());
+
+        return Responder(resultado);
+    }
+
     [Authorize(Roles = "Admin,Preceptor,Docente")]
     [HttpGet("entradas-curso")]
     public IActionResult ObtenerEntradasCurso([FromQuery] AnioCurso curso, [FromQuery] DateOnly fecha)

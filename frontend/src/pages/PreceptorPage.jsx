@@ -29,6 +29,7 @@ export function PreceptorPage() {
     registrarRetiro,
     marcarCursoPresente,
     resolverInconsistencia,
+    eliminarInconsistencia,
     showToast,
   } = useAppData();
 
@@ -45,8 +46,10 @@ export function PreceptorPage() {
 
   // Modal para resolver inconsistencia
   const [incModal, setIncModal] = useState(null);
+  const [incEliminarModal, setIncEliminarModal] = useState(null);
   const [incObs, setIncObs] = useState('');
   const [resolviendoInc, setResolviendoInc] = useState(false);
+  const [eliminandoInc, setEliminandoInc] = useState(false);
 
   const esRetroactiva = fecha < hoy;
 
@@ -123,16 +126,31 @@ export function PreceptorPage() {
     }
   };
 
-  const handleResolverInconsistencia = async (estado, observacion) => {
+  const handleResolverInconsistencia = async (accion) => {
     if (!incModal || resolviendoInc) return;
     setResolviendoInc(true);
     try {
-      const result = await resolverInconsistencia(incModal, estado, observacion);
+      const result = await resolverInconsistencia(incModal, accion, incObs);
       if (result?.ok) setIncModal(null);
+      else showToast(result?.error || 'No se pudo resolver la inconsistencia.', 'warn');
     } catch (error) {
       showToast(`No se pudo resolver la inconsistencia: ${error.message}`, 'warn');
     } finally {
       setResolviendoInc(false);
+    }
+  };
+
+  const confirmarEliminarInconsistencia = async () => {
+    if (!incEliminarModal || eliminandoInc) return;
+    setEliminandoInc(true);
+    try {
+      const result = await eliminarInconsistencia(incEliminarModal);
+      if (result?.ok) setIncEliminarModal(null);
+      else showToast(result?.error || 'No se pudo eliminar la inconsistencia.', 'warn');
+    } catch (error) {
+      showToast(`No se pudo eliminar la inconsistencia: ${error.message}`, 'warn');
+    } finally {
+      setEliminandoInc(false);
     }
   };
 
@@ -287,16 +305,27 @@ export function PreceptorPage() {
                       <td>{inc.materiaNombre || 'Materia no identificada'}</td>
                       <td>{inc.inconsistencia}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => {
-                            setIncModal(inc);
-                            setIncObs('');
-                          }}
-                        >
-                          Resolver
-                        </button>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {inc.tipo !== 'RetiroEntradaPresenteAula' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => {
+                                setIncModal(inc);
+                                setIncObs('');
+                              }}
+                            >
+                              Resolver
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => setIncEliminarModal(inc)}
+                          >
+                            Eliminar
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -526,51 +555,69 @@ export function PreceptorPage() {
               {incModal.inconsistencia || 'Se detectó una diferencia entre la entrada y la clase.'}{' '}
               <strong>{incModal.materiaNombre ? `Materia: ${incModal.materiaNombre}` : 'Materia no identificada'}</strong>.
             </p>
-            <div className="field">
-              <label htmlFor="inc-obs">Observación / Motivo</label>
-              <input
-                id="inc-obs"
-                type="text"
-                className="input"
-                placeholder="Ej: En enfermería / Se retiró con autorización"
-                value={incObs}
-                onChange={(e) => setIncObs(e.target.value)}
-              />
-            </div>
+            {incModal.tipo === 'PresenteEntradaAusenteAula' && (
+              <div className="field">
+                <label htmlFor="inc-obs">Motivo del retiro (obligatorio para registrar un retiro)</label>
+                <input
+                  id="inc-obs"
+                  type="text"
+                  className="input"
+                  placeholder="Ej: Se retiró con autorización"
+                  value={incObs}
+                  onChange={(e) => setIncObs(e.target.value)}
+                />
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={resolviendoInc}
-                onClick={() => handleResolverInconsistencia('Ausente', incObs || 'Confirmado ausente por preceptoría')}
-              >
-                Marcar Ausente
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={resolviendoInc}
-                onClick={() => handleResolverInconsistencia('AusenteJustificado', incObs || 'Justificado por preceptoría')}
-              >
-                Justificar ausencia
-              </button>
-              {user.rol === 'Preceptor' && (
-                <button
-                  type="button"
-                  className="btn btn-warn"
-                  disabled={resolviendoInc}
-                  onClick={() => handleResolverInconsistencia('Retirado', incObs || 'Retiro confirmado')}
-                >
-                  Retiro
-                </button>
+              {incModal.tipo === 'AusenteEntradaPresenteAula' && (
+                <>
+                  <button type="button" className="btn btn-warn" disabled={resolviendoInc} onClick={() => handleResolverInconsistencia('Tardanza')}>
+                    Tardanza
+                  </button>
+                  <button type="button" className="btn btn-primary" disabled={resolviendoInc} onClick={() => handleResolverInconsistencia('AusenciaJustificada')}>
+                    Ausencia justificada
+                  </button>
+                  <button type="button" className="btn btn-secondary" disabled={resolviendoInc} onClick={() => handleResolverInconsistencia('Ausencia')}>
+                    Ausencia
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={resolviendoInc}
-                onClick={() => setIncModal(null)}
-              >
+              {incModal.tipo === 'PresenteEntradaAusenteAula' && (
+                <>
+                  {user.rol === 'Preceptor' && (
+                    <button
+                      type="button"
+                      className="btn btn-warn"
+                      disabled={resolviendoInc || !incObs.trim()}
+                      onClick={() => handleResolverInconsistencia('Retiro')}
+                    >
+                      Retiro
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-secondary" disabled={resolviendoInc} onClick={() => handleResolverInconsistencia('Ausencia')}>
+                    Ausencia
+                  </button>
+                </>
+              )}
+              <button type="button" className="btn btn-secondary" disabled={resolviendoInc} onClick={() => setIncModal(null)}>
                 Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {incEliminarModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <h3 style={{ marginTop: 0 }}>Eliminar inconsistencia</h3>
+            <p>Esta seguro que desea eliminar la inconsistencia?</p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="btn btn-secondary" disabled={eliminandoInc} onClick={() => setIncEliminarModal(null)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn btn-danger" disabled={eliminandoInc} onClick={confirmarEliminarInconsistencia}>
+                {eliminandoInc ? 'Eliminando...' : 'Confirmar eliminación'}
               </button>
             </div>
           </div>

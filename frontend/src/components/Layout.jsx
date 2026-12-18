@@ -2,10 +2,11 @@ import {
   BarChart3,
   BookOpen,
   ClipboardCheck,
-  GraduationCap,
   LogOut,
+  Moon,
   RefreshCw,
   Settings,
+  Sun,
   UsersRound,
   Wifi,
   WifiOff,
@@ -14,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
+import logo from '../assets/logo.png';
 
 export function Layout() {
   const { user, logout } = useAuth();
@@ -33,6 +35,12 @@ export function Layout() {
   } = useAppData();
   const [now, setNow] = useState(() => new Date());
   const [conflictModal, setConflictModal] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.classList.contains('dark'));
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDarkMode);
+    window.localStorage.setItem('theme', isDarkMode ? 'dark' : 'light');
+  }, [isDarkMode]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60000);
@@ -113,22 +121,32 @@ export function Layout() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-icon">
-            <GraduationCap size={24} />
+            <img src={logo} alt="" className="h-full w-full rounded-full object-cover" />
           </div>
           <div>
-            <div className="brand-title">La Palmira</div>
+            <div className="brand-title font-display">La Palmira</div>
             <div className="brand-sub">Asistencia Escolar</div>
           </div>
         </div>
 
         <div className="sidebar-account">
-          <div className="user-card">
-            <span className="user-name">{user.nombre} {user.apellido}</span>
-            <span className="role-pill">{user.rol}</span>
+          <div className="user-card items-center text-center">
+            <span className="user-name text-center text-[1.38rem]">{user.nombre} {user.apellido}</span>
+            <span className="role-pill self-center">{user.rol}</span>
             {user.isDemo && <span className="account-note">Modo demostración</span>}
           </div>
-          <button type="button" className="btn btn-secondary" style={{ width: '100%' }} onClick={logout}>
+          <button type="button" className="btn btn-secondary w-full" onClick={logout}>
             <LogOut size={16} /> Cerrar sesión
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary mt-2 w-full"
+            onClick={() => setIsDarkMode((enabled) => !enabled)}
+            aria-label={isDarkMode ? 'Activar modo claro' : 'Activar modo oscuro'}
+            aria-pressed={isDarkMode}
+          >
+            {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+            {isDarkMode ? 'Modo claro' : 'Modo oscuro'}
           </button>
         </div>
 
@@ -139,7 +157,7 @@ export function Layout() {
               <NavLink
                 key={item.id}
                 to={`/${item.id}`}
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                className={({ isActive }) => `nav-item no-underline ${isActive ? 'active' : ''}`}
               >
                 <Icon size={19} />
                 <span>{item.label}</span>
@@ -193,8 +211,8 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="content"><Outlet /></main>
-        <footer className="app-footer">La Palmira · Asistencia Escolar · © {new Date().getFullYear()}</footer>
+        <main className="content flex-1"><Outlet /></main>
+        <footer className="app-footer mt-auto w-full px-4 py-3 text-center text-sm">La Palmira · Asistencia Escolar · © {new Date().getFullYear()}</footer>
       </div>
 
       {conflictModal && (

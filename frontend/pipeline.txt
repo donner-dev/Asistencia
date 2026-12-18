@@ -1,0 +1,81 @@
+PIPELINE DE TRABAJO: UI LOCAL -> VALIDACION -> RENDER
+
+Objetivo
+Trabajar cambios visuales en la rama backend-revision, verlos en el navegador local mientras se guardan y promover solo cambios verificados a main. Render debe desplegar desde main. Este flujo reduce el riesgo de roturas, pero ninguna lista de pasos garantiza cero errores; por eso incluye validaciones, revisión y comprobación del deploy.
+
+ARQUITECTURA DEL FLUJO
+- Desarrollo: backend-revision.
+- Producción: main.
+- Frontend local: Vite, http://localhost:5173, con HMR (actualización en caliente).
+- API local: perfil http de Visual Studio, http://localhost:5213.
+- Base local: PostgreSQL accesible desde la máquina en el puerto 5432, con base y datos de desarrollo.
+- Producción: Render construye la imagen desde el Dockerfile de la raíz al actualizarse main. Esa imagen compila el frontend y lo sirve junto con el API; no hace falta un servicio frontend aparte para este despliegue.
+
+FASE 1 - PREPARAR LA SESION
+1. En Visual Studio, abrir la solución backend/Asistencia.slnx y seleccionar backend-revision como rama activa.
+2. Antes de empezar, revisar que la rama sea la correcta y que no haya cambios ajenos sin guardar:
+   git status --short
+   git branch --show-current
+3. Actualizar la rama remota y conservar cualquier trabajo local antes de integrar cambios:
+   git pull --ff-only origin backend-revision
+   Si Git no puede avanzar en fast-forward, detenerse y resolver la divergencia antes de seguir; no forzar ni descartar cambios.
+4. Confirmar que PostgreSQL local esté iniciado y que exista la base de desarrollo. Configurar las credenciales locales con User Secrets; no copiar secretos de producción ni compartirlos.
+5. En frontend/.env.local, apuntar el cliente al API local:
+   VITE_API_URL=http://localhost:5213
+   Este archivo es local y no se debe subir al repositorio. La configuración Development ya permite el origen del frontend http://localhost:5173.
+6. Iniciar el API desde Visual Studio usando el perfil http. Verificar que arranque sin excepciones y que http://localhost:5213/health responda correctamente.
+7. En una terminal separada:
+   cd frontend
+   npm run dev -- --host 0.0.0.0
+   Abrir http://localhost:5173. Vite refresca la UI al guardar. Mantener API, PostgreSQL y Vite corriendo durante la sesión.
+
+FASE 2 - CICLO DE DISEÑO LOCAL
+1. Hacer cambios pequeños, relacionados y frecuentes; mantenerlos en backend-revision. No trabajar directamente en main.
+2. Probar cada pantalla en el navegador, incluyendo tamaño móvil y escritorio, carga, validaciones, mensajes de error, navegación y permisos por rol cuando aplique.
+3. Si una modificación visual altera contratos, datos, autenticación, asistencia u offline/sincronización, probar también el flujo funcional afectado: la apariencia correcta no demuestra que la operación backend funcione.
+4. Verificar que las llamadas del navegador van a localhost:5213 (pestaña Network) y que no haya errores en consola. Si aparece CORS, confirmar URL/puerto y que el perfil Development del API esté activo.
+5. No introducir contraseñas, cadenas de conexión, tokens ni secretos en archivos VITE_*. Cualquier variable VITE_* forma parte del bundle público.
+6. Guardar avances en commits pequeños en backend-revision para poder revisar o revertir de forma segura:
+   git add <archivos-revisados>
+   git commit -m "describir el cambio de UI"
+   git push origin backend-revision
+   No usar `git add .` sin revisar antes el estado: evita subir .env.local, datos locales, artefactos de build o archivos de Visual Studio.
+
+FASE 3 - VALIDACION ANTES DE INTEGRAR
+Ejecutar desde la raíz del repositorio y corregir cualquier fallo antes de abrir o aprobar la integración:
+1. Frontend:
+   cd frontend
+   npm run lint
+   npm run build
+2. Backend, si se modificó o la UI depende de cambios recientes del API:
+   dotnet build backend/Asistencia.slnx -c Release
+3. Prueba manual con API y base local activos: iniciar sesión, visitar las rutas relevantes, comprobar una operación de lectura y una escritura segura para el rol correspondiente, revisar errores y refrescar la página. Para funciones de asistencia, diferenciar el marcado masivo del Preceptor de la asistencia de clase del Docente; los retiros son del Preceptor y requieren motivo.
+4. Si hay pruebas automatizadas disponibles para el cambio, ejecutarlas. Si no existen pruebas para esa parte, dejar explícita la validación manual hecha; no declarar probado lo que no se ejecutó.
+5. Revisar el resultado y los archivos que se van a subir:
+   git diff --check
+   git status --short
+   git diff
+   No continuar si hay secretos, archivos ajenos, errores de build/lint o una regresión visible.
+
+FASE 4 - PROMOVER A MAIN
+1. Cuando el cambio esté aprobado visual y funcionalmente, abrir un Pull Request de backend-revision hacia main.
+2. Revisar el diff completo y la lista de archivos; confirmar que solo contiene los cambios intencionales. Resolver conflictos conservando trabajo útil de ambas ramas.
+3. Exigir como mínimo los checks de lint/build de frontend y build de backend (o el check automatizado equivalente) antes de integrar. No hacer push directo a main ni integrar un PR con checks fallidos.
+4. Integrar el PR mediante merge. Mantener backend-revision para el siguiente ciclo, actualizándola desde main después de completar la integración.
+
+FASE 5 - DEPLOY Y VERIFICACION EN RENDER
+1. Confirmar en Render que el Web Service apunta al repositorio correcto y que la rama de despliegue es main, con auto-deploy activado. El Dockerfile de la raíz debe ser el usado para construir la app.
+2. Esperar que el deploy del commit integrado finalice correctamente. Confirmar en los logs el hash desplegado, que la API inicia sin excepción y que el health check pasa.
+3. Probar la URL pública: carga de la UI, login, rutas protegidas y una operación API representativa. Revisar logs y consola del navegador. La configuración CORS debe incluir el origen público exacto del frontend si este se sirve desde otro dominio.
+4. Si el deploy falla, no seguir integrando cambios: identificar el primer error fatal del log, reproducirlo o aislarlo, corregir en backend-revision, repetir validaciones y abrir otro PR. Los avisos que no causan la terminación deben distinguirse de la excepción fatal.
+5. Si producción queda rota, revertir el PR/commit mediante un cambio de reversión revisado y desplegable; evitar modificar datos de producción manualmente como solución de código.
+
+POLITICA DE SEGURIDAD Y CALIDAD
+- Nunca subir User Secrets, .env, .env.local, dumps de base, tokens o contraseñas.
+- No ejecutar migraciones destructivas en producción sin revisar impacto, backup y plan de reversión.
+- La base local y la base de producción son distintas; probar migraciones primero localmente.
+- Mantener cambios acotados, revisar el diff y verificar el hash que Render despliega.
+- Los cambios solo llegan a usuarios cuando main pasa revisión, los checks terminan bien y Render termina el deploy.
+
+NOTA SOBRE DOCKER
+Docker Desktop no es necesario para editar UI, ejecutar Vite y API desde Visual Studio, ni para que Render construya su propio contenedor. Es opcional para reproducir localmente la imagen de producción; si se quiere validar con `docker build`, Docker Desktop y su motor Linux deben estar iniciados.

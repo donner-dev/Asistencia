@@ -1,7 +1,9 @@
-import { Eye, EyeOff, GraduationCap, LogIn } from 'lucide-react';
+import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import logo from '../assets/logo.png';
+import splash from '../assets/splash.png';
 
 function readFieldErrors(errors) {
   if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return {};
@@ -54,11 +56,16 @@ export function LoginPage() {
   };
 
   return (
-    <div className="login-page">
-      <div className="login-card">
+    <div className="login-page relative isolate bg-transparent p-4 sm:p-6">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: `linear-gradient(rgba(15, 23, 42, 0.5), rgba(15, 23, 42, 0.5)), url(${splash})` }}
+      />
+      <div className="login-card relative z-10">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
           <div className="brand-icon" style={{ width: 48, height: 48 }}>
-            <GraduationCap size={28} />
+            <img src={logo} alt="" className="h-full w-full rounded-full object-cover" />
           </div>
           <div>
             <h1 style={{ margin: 0, fontSize: '1.35rem' }}>Asistencia Escolar</h1>

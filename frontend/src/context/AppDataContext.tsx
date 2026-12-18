@@ -69,7 +69,11 @@ function normalizeEntradaCurso(value, fecha) {
 
 function normalizePlanilla(value, asignacionMateriaId, fecha) {
   return {
-    id: `clase-${asignacionMateriaId}-${value.alumnoId}-${fecha}`,
+    id: `clase-${asignacionMateriaId}-${value.alumnoId ?? value.AlumnoId}-${fecha}`,
+    asistenciaClaseId: value.asistenciaClaseId ?? value.AsistenciaClaseId ?? null,
+    tipo: value.tipo ?? value.Tipo ?? null,
+    asistenciaClaseModificadoEn: value.asistenciaClaseModificadoEn ?? value.AsistenciaClaseModificadoEn ?? null,
+    asistenciaDiariaModificadoEn: value.asistenciaDiariaModificadoEn ?? value.AsistenciaDiariaModificadoEn ?? null,
     alumnoId: value.alumnoId ?? value.AlumnoId,
     dni: value.dni ?? value.Dni,
     nombre: value.nombre ?? value.Nombre,
@@ -405,6 +409,10 @@ export function AppDataProvider({ children }: { children: any }) {
             apellido: alumno?.apellido,
             estado: 'Ausente',
             inconsistencia: mensaje,
+            asistenciaClaseId: detalle.asistenciaClaseId ?? detalle.AsistenciaClaseId,
+            tipo: detalle.tipo ?? detalle.Tipo,
+            asistenciaClaseModificadoEn: detalle.asistenciaClaseModificadoEn ?? detalle.AsistenciaClaseModificadoEn,
+            asistenciaDiariaModificadoEn: detalle.asistenciaDiariaModificadoEn ?? detalle.AsistenciaDiariaModificadoEn,
           }, asignacionId || 0, fecha),
           materiaNombre,
         };
@@ -543,27 +551,42 @@ export function AppDataProvider({ children }: { children: any }) {
   };
   const darDeBajaDocente = async (id) => { await api.deleteDocente(id); setDocentes((previous) => previous.filter((item) => item.id !== id)); };
   const agregarAsignacion = async (dto) => { const response = await api.createAsignacion(dto); setAsignaciones((previous) => [...previous, normalizeAsignacion(response)]); return { ok: true }; };
-  const resolverInconsistencia = async (inconsistencia, estado, observacion) => {
-    if (!inconsistencia) return { ok: false, error: 'No se encontró la inconsistencia para resolver.' };
-    const result = estado === 'Retirado'
-      ? await registrarRetiro({
-          alumnoId: inconsistencia.alumnoId,
-          fecha: inconsistencia.fecha,
-          horaRetiro: new Date().toTimeString().slice(0, 8),
-          motivo: observacion,
-        })
-      : await registrarEntrada({
-          alumnoId: inconsistencia.alumnoId,
-          fecha: inconsistencia.fecha,
-          estado,
-          observacion,
-        });
-    if (!result.ok) {
-      showToast(result.error, 'warn');
-      return result;
+  const resolverInconsistencia = async (inconsistencia, accion, observacion) => {
+    if (!inconsistencia?.asistenciaClaseId || !inconsistencia.tipo) {
+      return { ok: false, error: 'Faltan datos para resolver esta inconsistencia. Recargá el panel.' };
     }
+    const response = await api.resolverInconsistencia(inconsistencia.asistenciaClaseId, {
+      tipo: inconsistencia.tipo,
+      accion,
+      observacion: observacion.trim() || null,
+    });
     setAsistenciasClase((previous) => previous.filter((item) => item.id !== inconsistencia.id));
-    showToast('Inconsistencia resuelta y registrada.');
+    const alumno = alumnos.find((item) => item.alumnoId === inconsistencia.alumnoId);
+    let errorActualizando = null;
+    if (alumno) {
+      try {
+        await cargarEntradasCurso(alumno.curso, inconsistencia.fecha);
+      } catch (error) {
+        errorActualizando = error.message;
+      }
+    }
+    showToast(
+      errorActualizando
+        ? `La inconsistencia fue resuelta, pero no se pudo actualizar la asistencia: ${errorActualizando}`
+        : response || 'Inconsistencia resuelta y registrada en el historial.',
+      errorActualizando ? 'warn' : 'info'
+    );
+    return { ok: true };
+  };
+
+  const eliminarInconsistencia = async (inconsistencia) => {
+    if (!inconsistencia?.asistenciaClaseId || !inconsistencia.tipo) {
+      return { ok: false, error: 'Faltan datos para eliminar esta inconsistencia. Recargá el panel.' };
+    }
+    if (!isOnline) return { ok: false, error: 'Conectate a internet para eliminar la inconsistencia.' };
+    const response = await api.eliminarInconsistencia(inconsistencia.asistenciaClaseId, { tipo: inconsistencia.tipo });
+    setAsistenciasClase((previous) => previous.filter((item) => item.id !== inconsistencia.id));
+    showToast(response || 'Inconsistencia eliminada y conservada en el historial.');
     return { ok: true };
   };
 
@@ -610,7 +633,7 @@ export function AppDataProvider({ children }: { children: any }) {
       fechaAsistenciaSeleccionada, setFechaAsistenciaSeleccionada,
       isOnline, simulatedOffline, setSimulatedOffline, pendingCount, isSyncing, syncPending, conflictos,
       cargarEntradasCurso, cargarPlanillaClase, registrarEntrada, registrarRetiro, marcarCursoPresente,
-      registrarAsistenciaAula, resolverInconsistencia, guardarAlumno, darDeBajaAlumno,
+      registrarAsistenciaAula, resolverInconsistencia, eliminarInconsistencia, guardarAlumno, darDeBajaAlumno,
       agregarDocente, actualizarDocente, darDeBajaDocente, agregarAsignacion, descartarConflicto, descartarConflictos, toast, showToast,
     }}>
       {children}

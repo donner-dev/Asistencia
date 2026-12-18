@@ -21,6 +21,7 @@ namespace Asistencia_DataAccessLayer.Data {
     public DbSet<AsignacionMateria> AsignacionesMateria => Set<AsignacionMateria>();
     public DbSet<AsistenciaDiaria> AsistenciasDiarias => Set<AsistenciaDiaria>();
     public DbSet<AsistenciaClase> AsistenciasClases => Set<AsistenciaClase>();
+    public DbSet<InconsistenciaAtendida> InconsistenciasAtendidas => Set<InconsistenciaAtendida>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
@@ -39,6 +40,9 @@ namespace Asistencia_DataAccessLayer.Data {
       modelBuilder.Entity<AsistenciaDiaria>().HasIndex(a => a.SyncUUID).IsUnique();
       modelBuilder.Entity<AsistenciaClase>().HasIndex(a => new { a.AlumnoId, a.Fecha, a.AsignacionMateriaId }).IsUnique();
       modelBuilder.Entity<AsistenciaClase>().HasIndex(a => a.SyncUUID).IsUnique();
+      modelBuilder.Entity<InconsistenciaAtendida>()
+          .HasIndex(a => new { a.AsistenciaClaseId, a.Tipo, a.AsistenciaClaseModificadoEn, a.AsistenciaDiariaModificadoEn })
+          .IsUnique();
 
       //eehh está rarito este, revisalo
 
