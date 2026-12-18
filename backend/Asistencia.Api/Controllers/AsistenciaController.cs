@@ -65,7 +65,7 @@ public class AsistenciaController : ApiControllerBase
         return Responder(resultado);
     }
 
-    [Authorize(Roles = "Preceptor")]
+    [Authorize(Roles = "Admin,Preceptor")]
     [HttpPost("inconsistencias/{asistenciaClaseId:int}/resolver")]
     public IActionResult ResolverInconsistencia(int asistenciaClaseId, [FromBody] ResolverInconsistenciaDto dto)
     {
@@ -75,7 +75,7 @@ public class AsistenciaController : ApiControllerBase
         return Responder(resultado);
     }
 
-    [Authorize(Roles = "Preceptor")]
+    [Authorize(Roles = "Admin,Preceptor")]
     [HttpPost("inconsistencias/{asistenciaClaseId:int}/eliminar")]
     public IActionResult EliminarInconsistencia(int asistenciaClaseId, [FromBody] EliminarInconsistenciaDto dto)
     {

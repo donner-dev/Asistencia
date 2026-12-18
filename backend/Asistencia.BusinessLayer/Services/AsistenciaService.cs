@@ -37,6 +37,9 @@ public sealed class AsistenciaService : IAsistenciaService
         int usuarioId)
     {
         DateOnly fecha = NormalizarFecha(dto.Fecha);
+        if (fecha < _reloj.HoyArgentina() && string.IsNullOrWhiteSpace(dto.Observacion))
+            return Fallido<AsistenciaResponseDto>(TipoResultado.Invalido, "La carga retroactiva requiere un motivo.");
+
         Alumno? alumno = _alumnoRepository.ObtenerPorId(dto.AlumnoId);
         if (alumno is null || !alumno.Activo)
             return Fallido<AsistenciaResponseDto>(TipoResultado.NoEncontrado, "El alumno no existe o está dado de baja.");
@@ -517,6 +520,10 @@ public sealed class AsistenciaService : IAsistenciaService
     public ResultadoServicio<List<AsistenciaResponseDto>> MarcarPresentesCurso(MarcarPresentesCursoDto dto, int usuarioId)
     {  //  MarcarPresentesCursoDto =  dto.Fecha + dto.Curso
         DateOnly fecha = NormalizarFecha(dto.Fecha);
+        if (fecha < _reloj.HoyArgentina() && string.IsNullOrWhiteSpace(dto.Observacion))
+            return Fallido<List<AsistenciaResponseDto>>(TipoResultado.Invalido, "La carga retroactiva requiere un motivo.");
+
+        string? observacion = string.IsNullOrWhiteSpace(dto.Observacion) ? null : dto.Observacion.Trim();
         List<Alumno> alumnos = _alumnoRepository.ObtenerActivosPorCurso(dto.Curso);
         List<AsistenciaDiaria> entradas = _asistenciaRepository.ObtenerEntradasPorAlumnosYFecha(alumnos.Select(a => a.Id), fecha);
         Dictionary<int, AsistenciaDiaria> porAlumno = entradas.ToDictionary(a => a.AlumnoId);
@@ -527,7 +534,16 @@ public sealed class AsistenciaService : IAsistenciaService
         {
             if (porAlumno.TryGetValue(alumno.Id, out AsistenciaDiaria? entrada))
             {
-                respuestas.Add(Respuesta(entrada.Id, alumno, entrada.Estado, "La entrada existente no fue modificada."));
+                string mensaje = "La entrada existente no fue modificada.";
+                if (observacion is not null && string.IsNullOrWhiteSpace(entrada.Observacion))
+                {
+                    entrada.Observacion = observacion;
+                    entrada.CargadoPorUsuarioId = usuarioId;
+                    entrada.ModificadoEn = ahora;
+                    mensaje = "Motivo de carga registrado en la entrada existente.";
+                }
+
+                respuestas.Add(Respuesta(entrada, alumno, mensaje));
                 continue;
             }
 
@@ -536,14 +552,14 @@ public sealed class AsistenciaService : IAsistenciaService
                 AlumnoId = alumno.Id,
                 Fecha = fecha,
                 Estado = EstadoAsistencia.Presente,
-                Observacion = dto.Observacion?.Trim(),
+                Observacion = observacion,
                 Tardanza = false,
                 CargadoPorUsuarioId = usuarioId,
                 CreadoEn = ahora,
                 ModificadoEn = ahora
             };
             _asistenciaRepository.RegistrarEntrada(entrada);
-            respuestas.Add(Respuesta(entrada.Id, alumno, entrada.Estado, "Entrada marcada como presente."));
+            respuestas.Add(Respuesta(entrada, alumno, "Entrada marcada como presente."));
         }
 
         try
@@ -579,6 +595,12 @@ public sealed class AsistenciaService : IAsistenciaService
             if (item.Fecha == default || item.UpdatedAtUtc == default || item.UpdatedAtUtc.Kind == DateTimeKind.Unspecified)
             {
                 resultados.Add(Rechazado(operacionId, "fecha y updatedAtUtc en UTC son obligatorios."));
+                continue;
+            }
+
+            if (item.Fecha < _reloj.HoyArgentina() && string.IsNullOrWhiteSpace(item.Observacion))
+            {
+                resultados.Add(Rechazado(operacionId, "La carga retroactiva requiere un motivo."));
                 continue;
             }
 
@@ -1065,6 +1087,19 @@ public sealed class AsistenciaService : IAsistenciaService
         NombreAlumno = $"{alumno.Nombre} {alumno.Apellido}",
         EstadoFinal = estado.ToString(),
         Mensaje = mensaje
+    };
+
+    private static AsistenciaResponseDto Respuesta(AsistenciaDiaria entrada, Alumno alumno, string mensaje) => new()
+    {
+        Id = entrada.Id,
+        AlumnoId = alumno.Id,
+        NombreAlumno = $"{alumno.Nombre} {alumno.Apellido}",
+        EstadoFinal = entrada.Estado.ToString(),
+        Mensaje = mensaje,
+        HoraIngreso = entrada.HoraIngreso,
+        HoraRetiro = entrada.HoraRetiro,
+        MotivoRetiro = entrada.MotivoRetiro,
+        Observacion = entrada.Observacion
     };
 
     private static ResultadoServicio<T> Fallido<T>(TipoResultado tipo, string mensaje) =>

@@ -64,12 +64,12 @@ export function LoginPage() {
       />
       <div className="login-card relative z-10">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div className="brand-icon" style={{ width: 48, height: 48 }}>
+          <div className="brand-icon" style={{ width: 58, height: 58 }}>
             <img src={logo} alt="" className="h-full w-full rounded-full object-cover" />
           </div>
           <div>
-            <h1 style={{ margin: 0, fontSize: '1.35rem' }}>Asistencia Escolar</h1>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+            <h1 style={{ margin: 0, fontSize: '1.45rem' }}>Asistencia Escolar</h1>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.90rem' }}>
               Colegio Secundario La Palmira
             </div>
           </div>

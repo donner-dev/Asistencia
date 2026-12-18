@@ -247,16 +247,24 @@ app.Use(async (context, next) =>
 {
   string method = context.Request.Method;
   if ((HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method))
-      && context.Request.Headers.TryGetValue("Origin", out var originHeader)
-      && !allowedOrigins.Contains(originHeader.ToString()))
+      && context.Request.Headers.TryGetValue("Origin", out var originHeader))
   {
-    app.Logger.LogWarning(
-        "Rejected cross-origin write request from {Origin} to {Method} {Path}",
-        originHeader.ToString(),
-        method,
-        context.Request.Path);
-    context.Response.StatusCode = StatusCodes.Status403Forbidden;
-    return;
+    string originValue = originHeader.ToString();
+    bool sameOrigin = Uri.TryCreate(originValue, UriKind.Absolute, out Uri? originUri)
+        && string.Equals(originUri.Scheme, context.Request.Scheme, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(originUri.Host, context.Request.Host.Host, StringComparison.OrdinalIgnoreCase)
+        && originUri.Port == (context.Request.Host.Port ?? (context.Request.IsHttps ? 443 : 80));
+
+    if (!sameOrigin && !allowedOrigins.Contains(originValue))
+    {
+      app.Logger.LogWarning(
+          "Rejected cross-origin write request from {Origin} to {Method} {Path}",
+          originValue,
+          method,
+          context.Request.Path);
+      context.Response.StatusCode = StatusCodes.Status403Forbidden;
+      return;
+    }
   }
 
   await next();

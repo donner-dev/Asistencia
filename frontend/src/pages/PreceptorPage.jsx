@@ -52,6 +52,7 @@ export function PreceptorPage() {
   const [eliminandoInc, setEliminandoInc] = useState(false);
 
   const esRetroactiva = fecha < hoy;
+  const [motivoRetroactivoCargado, setMotivoRetroactivoCargado] = useState(false);
 
   useEffect(() => {
     if (!cursoActivo) return;
@@ -91,8 +92,8 @@ export function PreceptorPage() {
   };
 
   const handleMarcarTodos = async () => {
-    if (esRetroactiva && !obsRetroactiva.trim()) {
-      showToast('Para una carga retroactiva, escribí el motivo antes de marcar presentes.', 'warn');
+    if (esRetroactiva && (!motivoRetroactivoCargado || !obsRetroactiva.trim())) {
+      showToast('Para una carga retroactiva, escribí el motivo y presioná “Cargar motivo” antes de marcar presentes.', 'warn');
       return;
     }
     try {
@@ -104,6 +105,10 @@ export function PreceptorPage() {
   };
 
   const handleMarcarEstado = async (alumno, estado) => {
+    if (esRetroactiva && (!motivoRetroactivoCargado || !obsRetroactiva.trim())) {
+      showToast('Para una carga retroactiva, escribí el motivo y presioná “Cargar motivo” antes de guardar.', 'warn');
+      return;
+    }
     if (estado === 'Retirado') {
       if (user.rol !== 'Preceptor') {
         showToast('Solo el rol Preceptor puede registrar retiros.', 'warn');
@@ -216,7 +221,11 @@ export function PreceptorPage() {
             style={{ width: 'auto' }}
             max={hoy}
             value={fecha}
-            onChange={(e) => setFecha(e.target.value)}
+            onChange={(e) => {
+              setFecha(e.target.value);
+              setObsRetroactiva('');
+              setMotivoRetroactivoCargado(false);
+            }}
           />
         </div>
       </div>
@@ -238,15 +247,34 @@ export function PreceptorPage() {
             Carga retroactiva (fecha anterior a hoy)
           </div>
           <p style={{ margin: '4px 0 10px', fontSize: '0.88rem', color: '#78350f' }}>
-            Por auditoría, es obligatorio escribir el motivo antes de guardar asistencias de días pasados.
+            Por auditoría, escribí el motivo y presioná “Cargar motivo” antes de guardar asistencias de días pasados.
           </p>
-          <input
-            type="text"
-            className="input"
-            placeholder="Ej: Corte de luz, cargado desde planilla de papel a las 16:00 hs"
-            value={obsRetroactiva}
-            onChange={(e) => setObsRetroactiva(e.target.value)}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              className="input"
+              style={{ flex: '1 1 260px' }}
+              maxLength={1000}
+              placeholder="Ej: Cargado desde planilla de papel"
+              value={obsRetroactiva}
+              onChange={(e) => {
+                setObsRetroactiva(e.target.value);
+                setMotivoRetroactivoCargado(false);
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!obsRetroactiva.trim()}
+              aria-pressed={motivoRetroactivoCargado}
+              onClick={() => {
+                setMotivoRetroactivoCargado(true);
+                showToast('Motivo listo; se guardará junto con las asistencias retroactivas.');
+              }}
+            >
+              {motivoRetroactivoCargado ? 'Motivo cargado' : 'Cargar motivo'}
+            </button>
+          </div>
         </div>
       )}
 

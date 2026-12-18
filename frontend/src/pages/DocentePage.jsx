@@ -17,6 +17,7 @@ export function DocentePage() {
     cargarEntradasCurso,
     cargarPlanillaClase,
     registrarAsistenciaAula,
+    isOnline,
     showToast,
   } = useAppData();
 
@@ -92,6 +93,13 @@ export function DocentePage() {
     ) {
       showToast(
         `⚠️ Alerta enviada a Preceptoría: ${alumno.nombre} ${alumno.apellido} entró al colegio pero no está en el aula.`,
+        'warn'
+      );
+    } else if (estado === 'Presente' && entrada?.estado === 'Ausente') {
+      showToast(
+        isOnline
+          ? `⚠️ Alerta enviada a Preceptoría: ${alumno.nombre} ${alumno.apellido} figuraba ausente en la entrada y apareció en clase.`
+          : `⚠️ Alerta pendiente de sincronización para Preceptoría: ${alumno.nombre} ${alumno.apellido} figuraba ausente en la entrada y apareció en clase.`,
         'warn'
       );
     } else {

@@ -10,9 +10,12 @@ import { CURSOS, getTodayStr } from '../data/mockData';
 const ESTADOS_QUE_CUENTAN_PRESENTE = ['Presente', 'Tardanza', 'TardanzaJustificada', 'Retirado'];
 
 export function ReportesPage() {
-  const { alumnos, asistenciasDiarias } = useAppData();
+  const { alumnos, showToast } = useAppData();
   const { user } = useAuth();
   const [resumenBackend, setResumenBackend] = useState(null);
+  const [registrosServidor, setRegistrosServidor] = useState(null);
+  const [yearInforme, setYearInforme] = useState(null);
+  const [errorReporte, setErrorReporte] = useState(null);
   const [tab, setTab] = useState('riesgo'); // 'riesgo' | 'mensual' | 'dia' | 'historial'
   const [yearFilter, setYearFilter] = useState(String(new Date().getFullYear()));
   const [fechaDia, setFechaDia] = useState(getTodayStr());
@@ -22,16 +25,40 @@ export function ReportesPage() {
 
   useEffect(() => {
     if (!user) return undefined;
+    let activo = true;
     api.getReporteResumen(`${yearFilter}-01-01`, `${yearFilter}-12-31`)
-      .then(setResumenBackend)
-      .catch(() => setResumenBackend(null));
-    return undefined;
-  }, [user, yearFilter]);
+      .then((resumen) => {
+        if (!activo) return;
+        const registros = resumen.registrosDiarios ?? resumen.RegistrosDiarios ?? [];
+        setResumenBackend(resumen);
+        setRegistrosServidor(registros.map((registro) => ({
+          id: registro.registroId ?? registro.RegistroId,
+          alumnoId: registro.alumnoId ?? registro.AlumnoId,
+          fecha: registro.fecha ?? registro.Fecha,
+          estado: registro.estado ?? registro.Estado,
+          horaIngreso: registro.horaIngreso ?? registro.HoraIngreso ?? null,
+          horaRetiro: registro.horaRetiro ?? registro.HoraRetiro ?? null,
+          motivoRetiro: registro.motivoRetiro ?? registro.MotivoRetiro ?? null,
+          observacion: registro.observacion ?? registro.Observacion ?? '',
+        })));
+        setYearInforme(yearFilter);
+        setErrorReporte(null);
+      })
+      .catch((error) => {
+        if (!activo) return;
+        setErrorReporte({
+          year: yearFilter,
+          message: `No se pudo cargar el historial anual desde el servidor: ${error.message}`,
+        });
+        showToast(`No se pudieron cargar los datos históricos: ${error.message}`, 'warn');
+      });
+    return () => { activo = false; };
+  }, [user, yearFilter, showToast]);
 
   const asistenciasDelAnio = useMemo(
-    () =>
-      asistenciasDiarias.filter((record) => record.fecha?.slice(0, 4) === yearFilter),
-    [asistenciasDiarias, yearFilter]
+    () => (yearInforme === yearFilter ? registrosServidor || [] : [])
+      .filter((record) => record.fecha?.slice(0, 4) === yearFilter),
+    [registrosServidor, yearInforme, yearFilter]
   );
 
   // Cálculo estadístico por alumno
@@ -94,7 +121,7 @@ export function ReportesPage() {
     return alumnos
       .filter((a) => a.activo && a.curso === Number(cursoDia))
       .map((al) => {
-        const reg = asistenciasDiarias.find(
+        const reg = registrosServidor?.find(
           (r) => r.alumnoId === al.alumnoId && r.fecha === fechaDia
         );
         return {
@@ -102,11 +129,11 @@ export function ReportesPage() {
           estado: reg ? reg.estado : 'Pendiente',
           horaIngreso: reg?.horaIngreso || '—',
           horaRetiro: reg?.horaRetiro || '—',
-          observacion: reg?.observacion || '—',
+          observacion: reg?.observacion || reg?.motivoRetiro || '—',
           cargadoPor: reg?.cargadoPor || '—',
         };
       });
-  }, [alumnos, asistenciasDiarias, cursoDia, fechaDia]);
+  }, [alumnos, registrosServidor, cursoDia, fechaDia]);
 
   const resultadosHistorial = useMemo(() => {
     const q = busquedaAlumno.trim().toLowerCase();
@@ -127,6 +154,34 @@ export function ReportesPage() {
       .filter((r) => r.alumnoId === alumnoSeleccionado.alumnoId)
       .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
   }, [alumnoSeleccionado, asistenciasDelAnio]);
+
+  if (errorReporte?.year === yearFilter) {
+    return (
+      <div>
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Reportes y Análisis de Asistencia</h1>
+            <p className="page-subtitle">Análisis de todas las asistencias del año lectivo seleccionado.</p>
+          </div>
+        </div>
+        <div className="card" role="alert" style={{ color: 'var(--danger)' }}>{errorReporte.message}</div>
+      </div>
+    );
+  }
+
+  if (yearInforme !== yearFilter || !registrosServidor) {
+    return (
+      <div>
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">Reportes y Análisis de Asistencia</h1>
+            <p className="page-subtitle">Análisis de todas las asistencias del año lectivo seleccionado.</p>
+          </div>
+        </div>
+        <div className="card" role="status">Cargando el historial anual…</div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -484,7 +539,7 @@ export function ReportesPage() {
                             )}
                           </td>
                           <td style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                            {h.observacion || '—'}
+                            {h.observacion || h.motivoRetiro || '—'}
                           </td>
                         </tr>
                       ))}

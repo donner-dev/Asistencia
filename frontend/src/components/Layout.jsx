@@ -138,16 +138,6 @@ export function Layout() {
           <button type="button" className="btn btn-secondary w-full" onClick={logout}>
             <LogOut size={16} /> Cerrar sesión
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary mt-2 w-full"
-            onClick={() => setIsDarkMode((enabled) => !enabled)}
-            aria-label={isDarkMode ? 'Activar modo claro' : 'Activar modo oscuro'}
-            aria-pressed={isDarkMode}
-          >
-            {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
-            {isDarkMode ? 'Modo claro' : 'Modo oscuro'}
-          </button>
         </div>
 
         <nav className="nav-list">
@@ -191,6 +181,16 @@ export function Layout() {
             )}
             <button type="button" className="btn btn-secondary btn-sm sidebar-action" onClick={() => setSimulatedOffline((v) => !v)}>
               {simulatedOffline ? 'Volver a conectar' : 'Probar sin internet'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm sidebar-action"
+              onClick={() => setIsDarkMode((enabled) => !enabled)}
+              aria-label={isDarkMode ? 'Activar modo claro' : 'Activar modo oscuro'}
+              aria-pressed={isDarkMode}
+            >
+              {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+              {isDarkMode ? 'Modo claro' : 'Modo oscuro'}
             </button>
           </div>
         </div>
