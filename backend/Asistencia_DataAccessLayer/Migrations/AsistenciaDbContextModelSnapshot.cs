@@ -234,6 +234,49 @@ namespace Asistencia_DataAccessLayer.Migrations
                     b.ToTable("Docentes");
                 });
 
+            modelBuilder.Entity("Asistencia_DataAccessLayer.Models.InconsistenciaAtendida", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("AsistenciaClaseId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("AsistenciaClaseModificadoEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("AsistenciaDiariaModificadoEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("AtendidaEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("AsistenciaClaseId", "Tipo", "AsistenciaClaseModificadoEn", "AsistenciaDiariaModificadoEn")
+                        .IsUnique();
+
+                    b.ToTable("InconsistenciasAtendidas");
+                });
+
             modelBuilder.Entity("Asistencia_DataAccessLayer.Models.Materia", b =>
                 {
                     b.Property<int>("Id")
@@ -564,6 +607,25 @@ namespace Asistencia_DataAccessLayer.Migrations
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Usuario");
+                });
+
+            modelBuilder.Entity("Asistencia_DataAccessLayer.Models.InconsistenciaAtendida", b =>
+                {
+                    b.HasOne("Asistencia_DataAccessLayer.Models.AsistenciaClase", "AsistenciaClase")
+                        .WithMany()
+                        .HasForeignKey("AsistenciaClaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Asistencia_DataAccessLayer.Models.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AsistenciaClase");
 
                     b.Navigation("Usuario");
                 });

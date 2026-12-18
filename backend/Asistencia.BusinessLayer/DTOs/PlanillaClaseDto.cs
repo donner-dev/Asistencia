@@ -11,7 +11,11 @@ public sealed class PlanillaClaseDto
 
 public sealed class InconsistenciaAlumnoDto
 {
+    public int AsistenciaClaseId { get; set; }
     public int AsignacionMateriaId { get; set; }
+    public DateTime AsistenciaClaseModificadoEn { get; set; }
+    public DateTime AsistenciaDiariaModificadoEn { get; set; }
+    public string Tipo { get; set; } = string.Empty;
     public string MateriaNombre { get; set; } = string.Empty;
     public string Mensaje { get; set; } = string.Empty;
 }
