@@ -5,7 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import logo from '../assets/logo.png';
 import splash from '../assets/splash.png';
 
-function readFieldErrors(errors = {}) {
+function readFieldErrors(errors) {
+  if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return {};
+
   return Object.entries(errors).reduce((result, [field, messages]) => {
     const key = field.toLowerCase();
     if (['email', 'password'].includes(key)) {
@@ -47,7 +49,7 @@ export function LoginPage() {
       navigate(returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/', { replace: true });
     } catch (error) {
       setErrors(readFieldErrors(error.errors));
-      setServerError(error.message || 'No se pudo iniciar sesión. Intentá nuevamente.');
+      setServerError(error?.message || 'No se pudo iniciar sesión. Intentá nuevamente.');
     } finally {
       setLoading(false);
     }

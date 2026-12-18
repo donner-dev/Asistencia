@@ -13,6 +13,9 @@ RUN dotnet publish backend/Asistencia.Api/Asistencia_PresentationLayer.csproj -c
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=publish /app ./
 COPY --from=frontend-build /src/frontend/dist /app/wwwroot
 ENV ASPNETCORE_HTTP_PORTS=10000
