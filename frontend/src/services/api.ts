@@ -46,7 +46,10 @@ async function request(path: string, options: any = {}) {
     const message = data && (data.message || data.Message || data.title);
     const error = new Error(message || `Error ${response.status} al comunicarse con el servidor.`) as ApiError;
     error.status = response.status;
-    error.errors = data && (data.errors || data.Errors);
+    const responseErrors = data && (data.errors || data.Errors);
+    error.errors = responseErrors && typeof responseErrors === 'object' && !Array.isArray(responseErrors)
+      ? responseErrors
+      : {};
     throw error;
   }
   return data;

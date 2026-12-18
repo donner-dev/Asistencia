@@ -1,4 +1,4 @@
-# Deploy único en Render + Neon
+﻿# Deploy único en Render + Neon
 
 ## Variables de entorno de producción
 ASP.NET Core usa `__` para separar secciones; para `Cors:AllowedOrigins`, configure un origen con `__0`.

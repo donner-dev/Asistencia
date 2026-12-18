@@ -1,7 +1,8 @@
-# Resumen del proyecto Asistencia
+#Asistencia Palmira
 
 ## Propósito
-Aplicación web para gestionar asistencia escolar del Colegio La Palmira. Combina una API ASP.NET Core con una interfaz React para administración, registro de asistencia diaria y por clase, seguimiento de retiros y consulta de reportes. La solución contempla trabajo con conectividad intermitente mediante funciones PWA/offline y sincronización.
+Aplicación web para gestionar asistencia escolar del Colegio La Palmira, Itatí , Corrientes.
+ Combina una API ASP.NET Core con una interfaz React para administración, registro de asistencia diaria y por clase, seguimiento de retiros y consulta de reportes. La solución contempla trabajo con conectividad intermitente mediante funciones PWA/offline y sincronización.
 
 ## Tecnologías y arquitectura
 - **Backend:** ASP.NET Core Web API sobre .NET 10, organizado en capas de API, lógica de negocio y acceso a datos.
@@ -16,7 +17,14 @@ Aplicación web para gestionar asistencia escolar del Colegio La Palmira. Combin
 ### Administrador
 - Gestiona alumnos y docentes; las bajas son lógicas (se conserva el registro y se desactiva).
 - Administra materias y asignaciones de materia, curso y docente según las operaciones disponibles.
-- Accede a los paneles y reportes permitidos por el rol.
+- Accede a los paneles y reportes permitidos por el rol:
+*Asistencia efectiva del dia  (se busca ver si hay una mayoria de alumnos atendiendo regularmente, o si hay algun alumno que presente muchas faltas o tardanzas injustificadas)
+*Alertas al superarse un determinado porcentaje de Ausencias en los alumnos
+*Analisis individual de datos de ausencia por cada alumno.
+*Ausencias injustificadas 
+*Ausencia justificada
+*Retiros
+*Tardanzas
 
 ### Preceptor
 - Registra la entrada diaria y puede marcar masivamente presentes a los alumnos de un curso para luego corregir excepciones.
@@ -24,7 +32,7 @@ Aplicación web para gestionar asistencia escolar del Colegio La Palmira. Combin
 - Registra retiros; el motivo es obligatorio. Los endpoints de retiro son exclusivos del rol Preceptor.
 
 ### Docente
-- Consulta sus clases y la planilla de asistencia de cada clase.
+- Consulta sus clases en cada curso y la planilla de asistencia de cada clase.
 - Marca/actualiza la asistencia del aula, diferenciada del marcado masivo diario del Preceptor.
 - No registra retiros; esa operación corresponde al Preceptor.
 
@@ -35,7 +43,7 @@ Aplicación web para gestionar asistencia escolar del Colegio La Palmira. Combin
 - Operaciones de sincronización para entradas diarias y planillas de clase.
 - Endpoint de salud para verificar disponibilidad del API y documentación OpenAPI/Swagger.
 
-## Requisitos del proyecto considerados
+## Requisitos considerados
 - API con controllers, lógica separada en servicios y operaciones de negocio con DTOs.
 - Persistencia relacional mediante EF Core, migraciones y relaciones entre entidades.
 - Roles y rutas protegidas; validación en el cliente y el servidor.
@@ -50,3 +58,12 @@ Aplicación web para gestionar asistencia escolar del Colegio La Palmira. Combin
 - El retiro requiere motivo; no se presupone que editar o eliminar retiros forme parte del alcance actual.
 - El registro individual de asistencia por Docente y el marcado masivo del Preceptor son operaciones distintas.
 - Se considera "Baja lógica" y asignar a usuarios y entidades como "Inactivo" por el propósito de mantener un historial de asistencia integro y cohesivo. 
+
+##Fuera del MVP.
+Por limitaciones de tiempo, se dejan afuera estas características, a ser implementadas en la siguiente iteración de desarrollo:
+- Configuraciones especiales para alumnos que llegan en combi: tardanza justificada por combi.  Limitación conocida.
+-Tardanza de entrada vs tardanza en clase: Descartado para MVP. 
+-Una sola noción de tardanza: la de entrada. Si un alumno llega tarde a una clase pero ya estaba presente en la escuela, se maneja como observación o alerta, no como nuevo estado.
+- Cascada del retiro
+-Un motor de horarios complejo (que admita AsignacionesClase y Asistencia de la misma solo en los horarios autorizados , y que admita cascada de Retiro: que la asistencia de un alumno quede bloqueada luego de registrarse como Retirado para ese dia, para el resto de las clases siguientes.)
+

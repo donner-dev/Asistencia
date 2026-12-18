@@ -1,0 +1,56 @@
+﻿# Asistencia
+
+## Local development setup
+
+Keep secrets out of source control. For the ASP.NET Core backend, prefer .NET User Secrets during development.
+
+1. Initialize User Secrets for the backend project:
+
+   ```bash
+   cd backend
+   dotnet user-secrets init
+   ```
+
+2. Set the required values locally:
+
+   ```bash
+   dotnet user-secrets set "DB_PASSWORD" "your_local_db_password"
+   dotnet user-secrets set "Jwt:Key" "your_long_local_jwt_key"
+   dotnet user-secrets set "Jwt:Issuer" "Asistencia"
+   dotnet user-secrets set "Jwt:Audience" "AsistenciaPWA"
+   dotnet user-secrets set "Jwt:HorasValidez" "12"
+   dotnet user-secrets set "Seed:AdminEmail" "admin@palmira.edu.ar"
+   dotnet user-secrets set "Seed:AdminPassword" "your_admin_password"
+   dotnet user-secrets set "Seed:PreceptorEmail" "preceptor@palmira.edu.ar"
+   dotnet user-secrets set "Seed:PreceptorPassword" "your_preceptor_password"
+   ```
+
+3. For the frontend, create a local `.env.local` file that is not committed:
+
+   ```env
+   VITE_API_URL=http://localhost:5000
+   ```
+
+   The repository includes `backend/.env.example` and `frontend/.env.example` as templates only; do not commit real secret values.
+
+## Deployment environment variables
+
+Set the application's configuration keys in your deployment platform instead of storing secrets in the repo. For Render, add these environment variables to the web service; use `__` to represent `:` in .NET configuration keys:
+
+Required Render variables:
+
+- `ConnectionStrings__Asistencia` (PostgreSQL connection string)
+- `Jwt__Key`
+- `Jwt__Issuer`
+- `Jwt__Audience`
+- `Jwt__HorasValidez`
+- `Cors__AllowedOrigins__0` (deployed frontend origin)
+- `Auth__CookieSameSite` (`Lax` or `None`)
+
+The seed values are optional. To create the initial Admin and Preceptor accounts, configure `Seed__AdminEmail`, `Seed__AdminPassword`, `Seed__PreceptorEmail`, and `Seed__PreceptorPassword` in Render; the API also recognizes the uppercase `SEED_*` names shown in `backend/.env.example`. If one or more values are missing, startup continues but initial users are skipped and a warning is logged. Do not add credentials to this repository. For local Docker Compose, Compose maps the uppercase `SEED_*` and `JWT_*` names to the .NET configuration keys.
+
+Frontend build variable:
+
+- `VITE_API_URL`
+
+Do not commit `.env`, `.env.local`, or any file containing credentials. Use environment variables managed by the deployment platform or the local machine environment.
